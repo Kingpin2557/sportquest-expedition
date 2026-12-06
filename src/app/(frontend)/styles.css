@@ -68,8 +68,6 @@ h2 {
 p {
   margin: 18px 0;
   font-size: 26px;
-}
-p {
   line-height: 1.4;
 }
 
@@ -79,6 +77,12 @@ small {
 
 a {
   color: currentColor;
+  text-align: center;
+  width: fit-content;
+  font-size: 35px;
+  text-decoration: none;
+  display: block;
+  margin-inline: auto;
 
   &:focus {
     opacity: 0.8;
