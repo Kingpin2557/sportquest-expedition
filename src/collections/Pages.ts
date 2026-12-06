@@ -1,5 +1,6 @@
-import { slugField } from 'payload'
+import { ContentBlock } from '@/blocks/ContentBlock/config'
 import type { CollectionConfig } from 'payload'
+import { slugField } from 'payload'
 
 export const Pages: CollectionConfig = {
   slug: 'pages',
@@ -15,9 +16,10 @@ export const Pages: CollectionConfig = {
     },
     slugField({ useAsSlug: 'title' }),
     {
-      label: 'content',
-      name: 'Content',
-      type: 'richText',
+      type: 'blocks',
+      blocks: [ContentBlock],
+      name: 'pageLayout',
+      maxRows: 2,
     },
   ],
 }

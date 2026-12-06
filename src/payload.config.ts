@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { Users } from './collections/Users'
 import { Challenges } from './collections/Challenges'
 import { Pages } from './collections/Pages'
+import { Media } from './collections/Media'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -25,7 +26,7 @@ export default buildConfig({
       collections: [Pages.slug],
     },
   },
-  collections: [Pages, Challenges, Users],
+  collections: [Pages, Challenges, Users, Media],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {

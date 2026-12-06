@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+import { RenderBlocks } from '@/blocks'
 
 export default async function HomePage() {
   const payload = await getPayload({ config })
@@ -8,7 +9,7 @@ export default async function HomePage() {
   const result = await payload.find({
     collection: 'pages',
     where: {
-      slug: { equals: 'home' },
+      slug: { equals: 'welkom' },
     },
     limit: 1,
   })
@@ -19,5 +20,10 @@ export default async function HomePage() {
     notFound()
   }
 
-  return <h1>{page.title}</h1>
+  return (
+    <>
+      <h1>{page.title}</h1>
+      <RenderBlocks blocks={page.pageLayout} />
+    </>
+  )
 }
