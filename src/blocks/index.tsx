@@ -1,4 +1,5 @@
 import React, { Fragment } from 'react'
+import { ActionButton } from './ActionButton/Component'
 import { ContentBlock } from './ContentBlock/Component'
 import type { Page } from '@/payload-types'
 
@@ -11,6 +12,10 @@ const blockComponents: Partial<Record<BlockItem['blockType'], BlockComponentFn>>
   contentBlock: (props) => {
     if (props.blockType !== 'contentBlock') return null
     return <ContentBlock {...props} />
+  },
+  actionButton: (props) => {
+    if (props.blockType !== 'actionButton') return null
+    return <ActionButton {...props} />
   },
 }
 

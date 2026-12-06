@@ -133,7 +133,7 @@ export interface Page {
    */
   generateSlug?: boolean | null;
   slug: string;
-  pageLayout?: ContentBlock[] | null;
+  pageLayout?: (ContentBlock | ActionButton)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -193,6 +193,17 @@ export interface Media {
       filename?: string | null;
     };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ActionButton".
+ */
+export interface ActionButton {
+  button: string;
+  url: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'actionButton';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -341,6 +352,7 @@ export interface PagesSelect<T extends boolean = true> {
     | T
     | {
         contentBlock?: T | ContentBlockSelect<T>;
+        actionButton?: T | ActionButtonSelect<T>;
       };
   updatedAt?: T;
   createdAt?: T;
@@ -353,6 +365,16 @@ export interface ContentBlockSelect<T extends boolean = true> {
   imageLeft?: T;
   imageRight?: T;
   Content?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ActionButton_select".
+ */
+export interface ActionButtonSelect<T extends boolean = true> {
+  button?: T;
+  url?: T;
   id?: T;
   blockName?: T;
 }
