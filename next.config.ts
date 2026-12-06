@@ -5,12 +5,21 @@ import { fileURLToPath } from 'url'
 
 const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
+const blobStoreId = process.env.BLOB_STORE_ID
 
 const nextConfig: NextConfig = {
   images: {
     localPatterns: [
       {
         pathname: '/api/media/file/**',
+      },
+    ],
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: `${blobStoreId}.public.blob.vercel-storage.com`,
+        port: '',
+        pathname: '/**',
       },
     ],
   },
