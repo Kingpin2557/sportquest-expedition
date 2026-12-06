@@ -76,13 +76,25 @@ small {
 }
 
 a {
+  display: block;
   color: currentColor;
   text-align: center;
   width: fit-content;
   font-size: 35px;
   text-decoration: none;
-  display: block;
+
+  margin-block-start: 45px;
   margin-inline: auto;
+  padding-block: 5px;
+  padding-inline: 20px;
+
+  /* 1. Required transparent border thickness */
+  border: 14px solid transparent;
+
+  /* 2. SVG outline + slice coordinates (match your SVG viewBox units) */
+  border-image-source: url('/button/button-outline.svg');
+  border-image-slice: 20; /* distance from SVG edges to keep unstretched */
+  border-image-repeat: round; /* or 'stretch' for smooth lines */
 
   &:focus {
     opacity: 0.8;

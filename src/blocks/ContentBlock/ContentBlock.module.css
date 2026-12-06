@@ -11,25 +11,29 @@
     img {
       border-radius: 50%;
       object-fit: cover;
-      aspect-ratio: 1 / 1;
     }
 
     img:nth-child(1) {
-      border: 5px solid var(--primary-color);
+      border: 5px solid var(--accent-color);
+      padding: 10px;
       width: 188px;
+      height: fit-content;
       position: absolute;
       top: 67%;
       left: 16%;
       transform: translateY(-50%);
+      background-color: var(--primary-color);
     }
 
     img:nth-child(2) {
-      border: 5px solid var(--accent-color);
+      border: 5px solid var(--primary-color);
+      padding: 10px;
       width: 141px;
       position: absolute;
       top: 37%;
-      right: 11%;
+      right: 5%;
       transform: translateY(-50%);
+      background-color: var(--accent-color);
     }
   }
 
