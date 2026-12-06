@@ -1,8 +1,9 @@
 :root {
-  --accent-color: hsl(85.26, 53.41%, 51.18%);
-  --extra-color: hsl(148.98, 100%, 28.82%);
-  --grey--color: hsl(90, 50%, 98.43%);
-  --dark-color: hsl(148.93, 100%, 10.98%);
+  --accent-color: hsl(52, 96%, 45%);
+  --primary-color: hsl(148, 74%, 35%);
+
+  --text-black-color: hsl(0, 0%, 4%);
+  --background-color: hsl(88, 52%, 95%);
 
   --font-mono: 'Roboto Mono', monospace;
 }
@@ -17,7 +18,7 @@ html {
   font-size: 18px;
   line-height: 32px;
 
-  background: var(--grey--color);
+  background-color: var(--background-color);
 
   -webkit-font-smoothing: antialiased;
 }
@@ -27,7 +28,8 @@ body,
 #app {
   height: 100vh;
   width: 100%;
-  max-width: 430px;
+  width: clamp(280px, calc(100% - 2rem), 430px);
+
   margin-inline: auto;
 }
 
@@ -36,10 +38,8 @@ body {
   font-size: 18px;
   line-height: 32px;
 
-  background-color: var(--grey--color);
-
   margin: 0;
-  color: rgb(1000, 1000, 1000);
+  color: var(--text-black-color);
 
   @media (max-width: 1024px) {
     font-size: 15px;
