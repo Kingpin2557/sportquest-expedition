@@ -15,7 +15,6 @@
 
     img:nth-child(1) {
       border: 5px solid var(--accent-color);
-      padding: 10px;
       width: 188px;
       height: fit-content;
       position: absolute;
@@ -27,7 +26,6 @@
 
     img:nth-child(2) {
       border: 5px solid var(--primary-color);
-      padding: 10px;
       width: 141px;
       position: absolute;
       top: 37%;
