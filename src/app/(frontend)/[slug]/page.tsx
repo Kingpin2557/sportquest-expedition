@@ -21,7 +21,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 
   return (
     <>
-      <h1>{page.title}</h1>
+      {slug !== 'de-kaart' && <h1>{page.title}</h1>}
       <RenderBlocks blocks={page.pageLayout} />
     </>
   )

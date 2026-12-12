@@ -110,6 +110,19 @@ svg {
   vertical-align: middle;
 }
 
+.block--full-bleed {
+  width: 100vw;
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+  /* Remove border-radius, box-shadow, etc. if present */
+  padding: 0;
+  background: none;
+  border: none;
+}
+
 .home {
   display: flex;
   flex-direction: column;
@@ -182,4 +195,9 @@ svg {
       border-radius: 4px;
     }
   }
+}
+
+.maplibregl-ctrl-bottom-right,
+.maplibregl-ctrl-logo {
+  display: none !important;
 }

@@ -1,51 +1,35 @@
 import React, { Fragment } from 'react'
 import { ActionButton } from './ActionButton/Component'
 import { ContentBlock } from './ContentBlock/Component'
+import { MapBlock } from './MapBlock/Component'
+
 import type { Page } from '@/payload-types'
 
 type PageLayoutBlocks = NonNullable<Page['pageLayout']>
 type BlockItem = PageLayoutBlocks[number]
 
-type BlockComponentFn = (props: BlockItem) => React.ReactNode
-
-const blockComponents: Partial<Record<BlockItem['blockType'], BlockComponentFn>> = {
-  contentBlock: (props) => {
-    if (props.blockType !== 'contentBlock') return null
-    return <ContentBlock {...props} />
-  },
-  actionButton: (props) => {
-    if (props.blockType !== 'actionButton') return null
-    return <ActionButton {...props} />
-  },
+const blockComponents: Partial<Record<BlockItem['blockType'], React.ComponentType<any>>> = {
+  contentBlock: ContentBlock,
+  actionButton: ActionButton,
+  mapBlock: MapBlock,
 }
 
 export const RenderBlocks: React.FC<{
   blocks?: Page['pageLayout'] | null
 }> = ({ blocks }) => {
-  const hasBlocks = Boolean(blocks && Array.isArray(blocks) && blocks.length > 0)
-
-  if (!hasBlocks || !blocks) {
-    return null
-  }
+  if (!blocks?.length) return null
 
   return (
     <Fragment>
       {blocks.map((block, index) => {
-        const { blockType } = block
-
-        if (blockType && blockType in blockComponents) {
-          const Block = blockComponents[blockType]
-
-          if (Block) {
-            return (
-              <div key={block.id ?? index}>
-                <Block {...block} />
-              </div>
-            )
-          }
-        }
-
-        return null
+        const Block = blockComponents[block.blockType]
+        if (!Block) return null
+        const isMapBlock = block.blockType === 'mapBlock'
+        return (
+          <div key={block.id ?? index} className={isMapBlock ? 'block--full-bleed' : undefined}>
+            <Block {...block} />
+          </div>
+        )
       })}
     </Fragment>
   )
