@@ -6,13 +6,24 @@ function isMediaObject(value: unknown): value is Media {
   return typeof value === 'object' && value !== null && 'url' in value
 }
 
-export function ContentBlock({ imageLeft, imageRight, Content }: ContentBlock) {
+type ContentBlockProps = ContentBlock & {
+  className?: string
+  imagePadding?: boolean
+}
+
+export function ContentBlock({
+  imageLeft,
+  imageRight,
+  Content,
+  className,
+  imagePadding = true,
+}: ContentBlockProps) {
   const leftMedia = isMediaObject(imageLeft) ? imageLeft : null
   const rightMedia = isMediaObject(imageRight) ? imageRight : null
 
   return (
-    <section className={styles.content}>
-      <div className={styles.image}>
+    <section className={`${styles.content} ${className ?? ''}`}>
+      <div className={`${styles.image} ${imagePadding ? styles.imageWithPadding : ''}`}>
         {leftMedia?.url && (
           <Image
             src={leftMedia?.url}

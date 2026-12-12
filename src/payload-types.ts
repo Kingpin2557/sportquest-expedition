@@ -128,11 +128,15 @@ export interface UserAuthOperations {
 export interface Page {
   id: number;
   title: string;
+  showTitle?: boolean | null;
   /**
    * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
   generateSlug?: boolean | null;
   slug: string;
+  startTitle?: string | null;
+  startLatitude?: number | null;
+  startLongitude?: number | null;
   pageLayout?: (ContentBlock | ActionButton | MapBlock)[] | null;
   updatedAt: string;
   createdAt: string;
@@ -211,8 +215,9 @@ export interface ActionButton {
  * via the `definition` "MapBlock".
  */
 export interface MapBlock {
-  startingPoint: number | Challenge;
   selectedChallenges?: (number | Challenge)[] | null;
+  startMarkerImage: number | Media;
+  challengeMarkerImage: number | Media;
   id?: string | null;
   blockName?: string | null;
   blockType: 'mapBlock';
@@ -358,8 +363,12 @@ export interface PayloadMigration {
  */
 export interface PagesSelect<T extends boolean = true> {
   title?: T;
+  showTitle?: T;
   generateSlug?: T;
   slug?: T;
+  startTitle?: T;
+  startLatitude?: T;
+  startLongitude?: T;
   pageLayout?:
     | T
     | {
@@ -396,8 +405,9 @@ export interface ActionButtonSelect<T extends boolean = true> {
  * via the `definition` "MapBlock_select".
  */
 export interface MapBlockSelect<T extends boolean = true> {
-  startingPoint?: T;
   selectedChallenges?: T;
+  startMarkerImage?: T;
+  challengeMarkerImage?: T;
   id?: T;
   blockName?: T;
 }

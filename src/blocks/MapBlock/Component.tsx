@@ -3,39 +3,78 @@
 import React, { useEffect, useRef } from 'react'
 import { Map, Marker, Popup, setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import type { Challenge, MapBlock as MapBlockType } from '@/payload-types'
+import type { Challenge, MapBlock as MapBlockType, Media } from '@/payload-types'
+import styles from './MapBlock.module.css'
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString())
 
 function isChallengeObject(value: unknown): value is Challenge {
   return typeof value === 'object' && value !== null && 'title' in value
 }
+function isMediaObject(value: unknown): value is Media {
+  return typeof value === 'object' && value !== null && 'url' in value
+}
 
-export function MapBlock({ startingPoint, selectedChallenges }: MapBlockType) {
+function createCustomMarker(imgSrc: string, alt: string) {
+  const el = document.createElement('div')
+  el.className = styles.marker
+
+  const img = document.createElement('img')
+  img.src = imgSrc
+  img.alt = alt
+  img.className = styles.markerImage
+
+  el.appendChild(img)
+  return el
+}
+
+export function MapBlock({
+  startingPoint,
+  selectedChallenges,
+  startMarkerImage,
+  challengeMarkerImage,
+  className,
+}: MapBlockType & {
+  className?: string
+  startingPoint?: {
+    title?: string | null
+    latitude?: number | null
+    longitude?: number | null
+  }
+  startMarkerImage?: Media | string
+  challengeMarkerImage?: Media | string
+}) {
   const mapContainer = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!mapContainer.current) return
 
-    const start = isChallengeObject(startingPoint) ? startingPoint : null
-    const validStart =
-      start && typeof start.latitude === 'number' && typeof start.longitude === 'number'
-        ? start
-        : null
+    // Validate start location
+    const hasStart =
+      startingPoint &&
+      typeof startingPoint.latitude === 'number' &&
+      typeof startingPoint.longitude === 'number' &&
+      !isNaN(startingPoint.latitude) &&
+      !isNaN(startingPoint.longitude)
 
     const validChallenges = (selectedChallenges || []).filter((item): item is Challenge => {
       return (
         isChallengeObject(item) &&
         typeof item.latitude === 'number' &&
-        typeof item.longitude === 'number' &&
-        item.id !== validStart?.id
+        typeof item.longitude === 'number'
       )
     })
 
-    if (!validStart && !validChallenges.length) return
+    // Get marker image URLs
+    const startMarkerUrl = isMediaObject(startMarkerImage) ? startMarkerImage.url : undefined
+    const challengeMarkerUrl = isMediaObject(challengeMarkerImage)
+      ? challengeMarkerImage.url
+      : undefined
 
-    const initialCenter: [number, number] = validStart
-      ? [validStart.longitude!, validStart.latitude!]
+    if ((!hasStart && !validChallenges.length) || !startMarkerUrl || !challengeMarkerUrl) return
+
+    const initialCenter: [number, number] = hasStart
+      ? [startingPoint.longitude!, startingPoint.latitude!]
       : [validChallenges[0].longitude!, validChallenges[0].latitude!]
 
     const map = new Map({
@@ -45,33 +84,28 @@ export function MapBlock({ startingPoint, selectedChallenges }: MapBlockType) {
       zoom: 14,
     })
 
-    // 1. Add Green Marker for the Starting Point
-    if (validStart) {
-      new Marker({ color: '#22c55e' }) // Green start marker
-        .setLngLat([validStart.longitude!, validStart.latitude!])
-        .setPopup(new Popup().setHTML(`<h3>🚀 Start: ${validStart.title}</h3>`))
+    // 1. Add Custom Marker for the Starting Point
+    if (hasStart) {
+      new Marker({
+        element: createCustomMarker(startMarkerUrl, 'Start'),
+      })
+        .setLngLat([startingPoint.longitude!, startingPoint.latitude!])
+        .setPopup(new Popup().setHTML(`<h3>🚀 Start: ${startingPoint.title || 'Start'}</h3>`))
         .addTo(map)
     }
 
-    // 2. Add Standard Blue Markers for Route Challenges
+    // 2. Add Custom Markers for Route Challenges
     validChallenges.forEach((challenge) => {
-      new Marker()
+      new Marker({
+        element: createCustomMarker(challengeMarkerUrl, 'Challenge'),
+      })
         .setLngLat([challenge.longitude!, challenge.latitude!])
         .setPopup(new Popup().setHTML(`<h3>📍 ${challenge.title}</h3>`))
         .addTo(map)
     })
 
     return () => map.remove()
-  }, [startingPoint, selectedChallenges])
+  }, [startingPoint, selectedChallenges, startMarkerImage, challengeMarkerImage])
 
-  return (
-    <div
-      ref={mapContainer}
-      style={{
-        width: '100%',
-        height: 'calc(100vh - 60px)',
-        minHeight: '500px',
-      }}
-    />
-  )
+  return <div ref={mapContainer} className={`${styles.map} ${className ?? ''}`} />
 }

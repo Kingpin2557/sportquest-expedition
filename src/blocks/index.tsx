@@ -1,4 +1,4 @@
-import React, { Fragment } from 'react'
+import type { ComponentType, FC } from 'react'
 import { ActionButton } from './ActionButton/Component'
 import { ContentBlock } from './ContentBlock/Component'
 import { MapBlock } from './MapBlock/Component'
@@ -7,30 +7,39 @@ import type { Page } from '@/payload-types'
 
 type PageLayoutBlocks = NonNullable<Page['pageLayout']>
 type BlockItem = PageLayoutBlocks[number]
+type StartingPoint = {
+  title?: string | null
+  latitude?: number | null
+  longitude?: number | null
+}
 
-const blockComponents: Partial<Record<BlockItem['blockType'], React.ComponentType<any>>> = {
+const blockComponents: Partial<Record<BlockItem['blockType'], ComponentType<any>>> = {
   contentBlock: ContentBlock,
   actionButton: ActionButton,
   mapBlock: MapBlock,
 }
 
-export const RenderBlocks: React.FC<{
+export const RenderBlocks: FC<{
   blocks?: Page['pageLayout'] | null
-}> = ({ blocks }) => {
+  startingPoint?: StartingPoint
+  pageSlug?: string
+}> = ({ blocks, startingPoint, pageSlug }) => {
   if (!blocks?.length) return null
 
-  return (
-    <Fragment>
-      {blocks.map((block, index) => {
-        const Block = blockComponents[block.blockType]
-        if (!Block) return null
-        const isMapBlock = block.blockType === 'mapBlock'
-        return (
-          <div key={block.id ?? index} className={isMapBlock ? 'block--full-bleed' : undefined}>
-            <Block {...block} />
-          </div>
-        )
-      })}
-    </Fragment>
-  )
+  return blocks.map((block, index) => {
+    const Block = blockComponents[block.blockType]
+    if (!Block) return null
+
+    const isMapBlock = block.blockType === 'mapBlock'
+
+    return (
+      <Block
+        key={block.id ?? index}
+        {...block}
+        className={isMapBlock ? 'block--full-bleed' : 'page-grid__block'}
+        {...(isMapBlock ? { startingPoint } : {})}
+        {...(block.blockType === 'contentBlock' ? { imagePadding: pageSlug !== 'welkom' } : {})}
+      />
+    )
+  })
 }

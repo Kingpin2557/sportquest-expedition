@@ -1,6 +1,7 @@
 nav {
   display: flex;
+  flex: 0 0 auto;
   justify-content: space-between;
-
-  margin-block: 1rem;
+  width: min(430px, calc(100% - 2rem));
+  margin: 1rem auto;
 }

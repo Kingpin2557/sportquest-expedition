@@ -9,19 +9,25 @@ export const MapBlock: Block = {
   },
   fields: [
     {
-      label: 'Starting Point of Walk',
-      name: 'startingPoint',
-      type: 'relationship',
-      relationTo: 'challenges',
-      hasMany: false,
-      required: true,
-    },
-    {
       label: 'Route Challenges',
       name: 'selectedChallenges',
       type: 'relationship',
       relationTo: 'challenges',
       hasMany: true,
+    },
+    {
+      label: 'Start Marker Image',
+      name: 'startMarkerImage',
+      type: 'upload',
+      relationTo: 'media',
+      required: true,
+    },
+    {
+      label: 'Challenge Marker Image',
+      name: 'challengeMarkerImage',
+      type: 'upload',
+      relationTo: 'media',
+      required: true,
     },
   ],
 }

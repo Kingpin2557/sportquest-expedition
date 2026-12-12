@@ -15,7 +15,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
     <html lang="en">
       <body suppressHydrationWarning>
         <Navbar />
-        <main>{children}</main>
+        <main className="frontend-grid">{children}</main>
       </body>
     </html>
   )

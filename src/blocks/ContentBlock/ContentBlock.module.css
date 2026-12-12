@@ -35,6 +35,10 @@
     }
   }
 
+  .imageWithPadding img {
+    padding: 12px;
+  }
+
   p {
     text-align: justify;
   }

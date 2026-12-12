@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { Map, Marker, setWorkerUrl } from 'maplibre-gl'
 import { useField } from '@payloadcms/ui'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import styles from './LocationPicker.module.css'
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString())
 
@@ -89,14 +90,5 @@ export default function LocationPicker() {
     map.easeTo({ center: position })
   }, [latitude, longitude])
 
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        width: '100%',
-        height: 400,
-        overflow: 'hidden',
-      }}
-    />
-  )
+  return <div ref={containerRef} className={styles.mapPicker} />
 }

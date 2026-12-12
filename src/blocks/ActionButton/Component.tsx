@@ -1,12 +1,21 @@
 import Link from 'next/link'
 import type { ActionButton as ActionButtonProps } from '@/payload-types'
 
-export function ActionButton({ button, url }: ActionButtonProps) {
+export function ActionButton({
+  button,
+  url,
+  className,
+}: ActionButtonProps & { className?: string }) {
   const isExternal = /^https?:\/\//i.test(url)
 
   if (isExternal) {
     return (
-      <a href={url.toLocaleLowerCase()} rel="noopener noreferrer" target="_blank">
+      <a
+        className={className}
+        href={url.toLocaleLowerCase()}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
         {button}
       </a>
     )
@@ -14,5 +23,9 @@ export function ActionButton({ button, url }: ActionButtonProps) {
 
   const href = url.startsWith('/') ? url : `/${url}`
 
-  return <Link href={href}>{button}</Link>
+  return (
+    <Link className={className} href={href}>
+      {button}
+    </Link>
+  )
 }
