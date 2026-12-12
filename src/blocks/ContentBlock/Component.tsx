@@ -25,23 +25,24 @@ export function ContentBlock({
     <section className={`${styles.content} ${className ?? ''}`}>
       <div className={`${styles.image} ${imagePadding ? styles.imageWithPadding : ''}`}>
         {leftMedia?.url && (
-          <Image
-            src={leftMedia?.url}
-            alt={leftMedia.alt ?? ''}
-            width={leftMedia.width ?? 600}
-            height={leftMedia.height ?? 400}
-            loading="eager"
-          />
-        )}
-
-        {rightMedia?.url && (
-          <Image
-            src={rightMedia?.url}
-            alt={rightMedia.alt ?? ''}
-            width={rightMedia.width ?? 600}
-            height={rightMedia.height ?? 400}
-            loading="eager"
-          />
+          <div className={styles.primaryImage}>
+            <Image
+              src={leftMedia.url}
+              alt={leftMedia.alt ?? ''}
+              width={leftMedia.width ?? 600}
+              height={leftMedia.height ?? 400}
+              loading="eager"
+            />
+            {rightMedia?.url && (
+              <Image
+                src={rightMedia.url}
+                alt={rightMedia.alt ?? ''}
+                width={rightMedia.width ?? 600}
+                height={rightMedia.height ?? 400}
+                loading="eager"
+              />
+            )}
+          </div>
         )}
       </div>
 

@@ -15,17 +15,27 @@ function isMediaObject(value: unknown): value is Media {
   return typeof value === 'object' && value !== null && 'url' in value
 }
 
-function createCustomMarker(imgSrc: string, alt: string) {
-  const el = document.createElement('div')
-  el.className = styles.marker
+function createCustomMarker(imgSrc: string, alt: string, isStart = false) {
+  const marker = document.createElement('div')
+  marker.className = styles.marker
+
+  const artwork = document.createElement('div')
+  artwork.className = styles.markerArtwork
+
+  const frame = document.createElement('div')
+  frame.className = `${styles.markerFrame} ${isStart ? styles.markerFrameStart : ''}`
+
+  const face = document.createElement('div')
+  face.className = styles.markerFace
 
   const img = document.createElement('img')
   img.src = imgSrc
   img.alt = alt
   img.className = styles.markerImage
 
-  el.appendChild(img)
-  return el
+  artwork.append(frame, face, img)
+  marker.appendChild(artwork)
+  return marker
 }
 
 export function MapBlock({
@@ -87,7 +97,8 @@ export function MapBlock({
     // 1. Add Custom Marker for the Starting Point
     if (hasStart) {
       new Marker({
-        element: createCustomMarker(startMarkerUrl, 'Start'),
+        element: createCustomMarker(startMarkerUrl, 'Start', true),
+        anchor: 'center',
       })
         .setLngLat([startingPoint.longitude!, startingPoint.latitude!])
         .setPopup(new Popup().setHTML(`<h3>🚀 Start: ${startingPoint.title || 'Start'}</h3>`))
@@ -98,6 +109,7 @@ export function MapBlock({
     validChallenges.forEach((challenge) => {
       new Marker({
         element: createCustomMarker(challengeMarkerUrl, 'Challenge'),
+        anchor: 'center',
       })
         .setLngLat([challenge.longitude!, challenge.latitude!])
         .setPopup(new Popup().setHTML(`<h3>📍 ${challenge.title}</h3>`))

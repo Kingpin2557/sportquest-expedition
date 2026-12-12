@@ -1,6 +1,12 @@
 :root {
   --accent-color: hsl(52, 96%, 45%);
   --primary-color: hsl(148, 74%, 35%);
+  --marker-challenge-fill: #ff0000;
+  --marker-outline: #000000;
+  --marker-shadow: rgb(0 0 0 / 35%);
+  --marker-face-highlight: #fff1a1;
+  --marker-face-mid: #ffd65a;
+  --marker-face-base: #f1ad25;
 
   --text-black-color: hsl(0, 0%, 4%);
   --background-color: hsl(88, 52%, 95%);
@@ -90,13 +96,10 @@ a {
   padding-block: 5px;
   padding-inline: 20px;
 
-  /* 1. Required transparent border thickness */
-  border: 14px solid transparent;
-
-  /* 2. SVG outline + slice coordinates (match your SVG viewBox units) */
-  border-image-source: url('/button/button-outline.svg');
-  border-image-slice: 20; /* distance from SVG edges to keep unstretched */
-  border-image-repeat: round; /* or 'stretch' for smooth lines */
+  border: 24px solid #0000;
+  border-image-source: url(/button/button-outline.svg);
+  border-image-slice: 20;
+  border-image-repeat: stretch;
 
   &:focus {
     opacity: 0.8;

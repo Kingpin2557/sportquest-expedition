@@ -7,31 +7,37 @@
     position: relative;
     width: 100%;
     height: 200px;
+  }
+
+  .primaryImage {
+    position: absolute;
+    top: 67%;
+    left: 16%;
+    width: clamp(140px, 44vw, 188px);
+    transform: translateY(-50%);
 
     img {
       border-radius: 50%;
       object-fit: cover;
     }
 
-    img:nth-child(1) {
+    img:first-child {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: auto;
       border: 5px solid var(--accent-color);
-      width: 188px;
-      height: fit-content;
-      position: absolute;
-      top: 67%;
-      left: 16%;
-      transform: translateY(-50%);
       background-color: var(--primary-color);
     }
 
     img:nth-child(2) {
-      border: 5px solid var(--primary-color);
-      width: 141px;
       position: absolute;
-      top: 37%;
-      right: 5%;
-      transform: translateY(-50%);
+      border: 5px solid var(--primary-color);
       background-color: var(--accent-color);
+      width: 75%;
+      height: auto;
+      top: -30%;
+      left: 69%;
     }
   }
 
