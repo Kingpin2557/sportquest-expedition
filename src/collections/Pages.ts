@@ -1,11 +1,16 @@
 import { ActionButton } from '@/blocks/ActionButton/config'
 import { ContentBlock } from '@/blocks/ContentBlock/config'
-import { MapBlock } from '@/blocks/MapBlock/config' // <--- Added import
+import { MapBlock } from '@/blocks/MapBlock/config'
+import { Challenge } from '@/blocks/Challenge/config'
 import type { CollectionConfig } from 'payload'
 import { slugField } from 'payload'
+import { syncTitleFromBlock } from './hooks/syncTitleFromBlock'
 
 export const Pages: CollectionConfig = {
   slug: 'pages',
+  hooks: {
+    beforeValidate: [syncTitleFromBlock],
+  },
   admin: {
     useAsTitle: 'title',
   },
@@ -28,7 +33,7 @@ export const Pages: CollectionConfig = {
               type: 'checkbox',
               defaultValue: true,
             },
-            slugField({ useAsSlug: 'title' }),
+            slugField(),
           ],
         },
         {
@@ -76,7 +81,7 @@ export const Pages: CollectionConfig = {
             {
               type: 'blocks',
               name: 'pageLayout',
-              blocks: [ContentBlock, ActionButton, MapBlock],
+              blocks: [ContentBlock, ActionButton, MapBlock, Challenge],
             },
           ],
         },

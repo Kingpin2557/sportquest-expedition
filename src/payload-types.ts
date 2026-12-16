@@ -137,7 +137,7 @@ export interface Page {
   startTitle?: string | null;
   startLatitude?: number | null;
   startLongitude?: number | null;
-  pageLayout?: (ContentBlock | ActionButton | MapBlock)[] | null;
+  pageLayout?: (ContentBlock | ActionButton | MapBlock | ChallengeBlock)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -248,6 +248,16 @@ export interface Challenge {
   longitude?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ChallengeBlock".
+ */
+export interface ChallengeBlock {
+  challenge: number | Challenge;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'challengeBlock';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -375,6 +385,7 @@ export interface PagesSelect<T extends boolean = true> {
         contentBlock?: T | ContentBlockSelect<T>;
         actionButton?: T | ActionButtonSelect<T>;
         mapBlock?: T | MapBlockSelect<T>;
+        challengeBlock?: T | ChallengeBlockSelect<T>;
       };
   updatedAt?: T;
   createdAt?: T;
@@ -408,6 +419,15 @@ export interface MapBlockSelect<T extends boolean = true> {
   selectedChallenges?: T;
   startMarkerImage?: T;
   challengeMarkerImage?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ChallengeBlock_select".
+ */
+export interface ChallengeBlockSelect<T extends boolean = true> {
+  challenge?: T;
   id?: T;
   blockName?: T;
 }

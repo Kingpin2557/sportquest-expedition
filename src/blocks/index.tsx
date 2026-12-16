@@ -4,6 +4,7 @@ import { ContentBlock } from './ContentBlock/Component'
 import { MapBlock } from './MapBlock/Component'
 
 import type { Page } from '@/payload-types'
+import Challenge from './Challenge/Component'
 
 type PageLayoutBlocks = NonNullable<Page['pageLayout']>
 type BlockItem = PageLayoutBlocks[number]
@@ -17,6 +18,7 @@ const blockComponents: Partial<Record<BlockItem['blockType'], ComponentType<any>
   contentBlock: ContentBlock,
   actionButton: ActionButton,
   mapBlock: MapBlock,
+  challengeBlock: Challenge,
 }
 
 export const RenderBlocks: FC<{
