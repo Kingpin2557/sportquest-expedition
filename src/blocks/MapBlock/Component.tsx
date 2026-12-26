@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { Map, Marker, Popup, setWorkerUrl } from 'maplibre-gl'
+import { useRouter } from 'next/navigation'
+import { Map, Marker, setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Challenge, MapBlock as MapBlockType, Media } from '@/payload-types'
+import { slugify } from '../../utilities/slugify'
 import styles from './MapBlock.module.css'
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString())
@@ -55,6 +57,7 @@ export function MapBlock({
   challengeMarkerImage?: Media | string
 }) {
   const mapContainer = useRef<HTMLDivElement>(null)
+  const router = useRouter()
 
   useEffect(() => {
     if (!mapContainer.current) return
@@ -101,23 +104,30 @@ export function MapBlock({
         anchor: 'center',
       })
         .setLngLat([startingPoint.longitude!, startingPoint.latitude!])
-        .setPopup(new Popup().setHTML(`<h3>🚀 Start: ${startingPoint.title || 'Start'}</h3>`))
         .addTo(map)
     }
 
     // 2. Add Custom Markers for Route Challenges
     validChallenges.forEach((challenge) => {
+      const challengeSlug = slugify(challenge.title)
+      const markerEl = createCustomMarker(challengeMarkerUrl, challenge.title)
+      markerEl.style.cursor = 'pointer'
+      markerEl.setAttribute('role', 'link')
+      markerEl.setAttribute('aria-label', challenge.title)
+      markerEl.addEventListener('click', () => {
+        router.push(`/opdrachten/?opdracht=${challengeSlug}`)
+      })
+
       new Marker({
-        element: createCustomMarker(challengeMarkerUrl, 'Challenge'),
+        element: markerEl,
         anchor: 'center',
       })
         .setLngLat([challenge.longitude!, challenge.latitude!])
-        .setPopup(new Popup().setHTML(`<h3>📍 ${challenge.title}</h3>`))
         .addTo(map)
     })
 
     return () => map.remove()
-  }, [startingPoint, selectedChallenges, startMarkerImage, challengeMarkerImage])
+  }, [startingPoint, selectedChallenges, startMarkerImage, challengeMarkerImage, router])
 
   return <div ref={mapContainer} className={`${styles.map} ${className ?? ''}`} />
 }

@@ -12,6 +12,7 @@ export default async function HomePage() {
       slug: { equals: 'welkom' },
     },
     limit: 1,
+    depth: 2,
   })
 
   const page = result.docs[0]

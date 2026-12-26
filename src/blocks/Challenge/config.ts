@@ -10,8 +10,10 @@ export const Challenge: Block = {
   fields: [
     {
       name: 'challenge',
+      label: 'Challenge',
       type: 'relationship',
       relationTo: 'challenges',
+      hasMany: true,
       required: true,
     },
   ],

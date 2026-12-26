@@ -1,9 +1,17 @@
-import Link from 'next/link'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { ChallengeBlock as ChallengeBlockProps } from '@/payload-types'
+import { slugify } from '../../utilities/slugify'
 
-export function Challenge({ challenge, className }: ChallengeBlockProps & { className?: string }) {
+export function Challenge(
+  query: string,
+  challenge: ChallengeBlockProps & { className?: string; activeOpdracht?: string },
+) {
   if (!challenge || typeof challenge !== 'object') {
+    return null
+  }
+
+  const slug = slugify(query)
+  if (activeOpdracht && slug !== activeOpdracht) {
     return null
   }
 
@@ -11,7 +19,6 @@ export function Challenge({ challenge, className }: ChallengeBlockProps & { clas
     <section className={className}>
       <h2>{challenge.title}</h2>
       {challenge.description && <RichText data={challenge.description} />}
-      {/*{challenge.slug && <Link href={`/challenge/${challenge.slug}`}>View challenge</Link>}*/}
     </section>
   )
 }

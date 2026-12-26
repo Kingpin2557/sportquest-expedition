@@ -25,7 +25,8 @@ export const RenderBlocks: FC<{
   blocks?: Page['pageLayout'] | null
   startingPoint?: StartingPoint
   pageSlug?: string
-}> = ({ blocks, startingPoint, pageSlug }) => {
+  activeOpdracht?: string
+}> = ({ blocks, startingPoint, pageSlug, activeOpdracht }) => {
   if (!blocks?.length) return null
 
   return blocks.map((block, index) => {
@@ -41,6 +42,7 @@ export const RenderBlocks: FC<{
         className={isMapBlock ? 'block--full-bleed' : 'page-grid__block'}
         {...(isMapBlock ? { startingPoint } : {})}
         {...(block.blockType === 'contentBlock' ? { imagePadding: pageSlug !== 'welkom' } : {})}
+        {...(block.blockType === 'challengeBlock' ? { activeOpdracht } : {})}
       />
     )
   })

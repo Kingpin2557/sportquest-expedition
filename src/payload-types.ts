@@ -254,7 +254,7 @@ export interface Challenge {
  * via the `definition` "ChallengeBlock".
  */
 export interface ChallengeBlock {
-  challenge: number | Challenge;
+  challenge: (number | Challenge)[];
   id?: string | null;
   blockName?: string | null;
   blockType: 'challengeBlock';

@@ -3,8 +3,17 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { RenderBlocks } from '@/blocks'
 
-export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Page(
+  query: string,
+  params: Promise<{ slug: string }>,
+  searchParams: Promise<{ opdracht?: string | string[] }>,
+): {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ opdracht?: string | string[] }>
+} {
   const { slug } = await params
+  const { opdracht } = await searchParams
+  const activeOpdracht = typeof opdracht === 'string' ? opdracht : undefined
   const payload = await getPayload({ config })
 
   const result = await payload.find({
@@ -13,6 +22,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       slug: { equals: slug },
     },
     limit: 1,
+    depth: 2,
   })
 
   const page = result.docs[0]
@@ -29,6 +39,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       <RenderBlocks
         blocks={page.pageLayout}
         pageSlug={slug}
+        activeOpdracht={activeOpdracht}
         startingPoint={{
           title: page.startTitle,
           latitude: page.startLatitude,
