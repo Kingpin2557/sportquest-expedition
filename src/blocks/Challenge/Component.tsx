@@ -2,15 +2,17 @@ import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { ChallengeBlock as ChallengeBlockProps } from '@/payload-types'
 import { slugify } from '../../utilities/slugify'
 
-export function Challenge(
-  query: string,
-  challenge: ChallengeBlockProps & { className?: string; activeOpdracht?: string },
-) {
+type Props = ChallengeBlockProps & {
+  className?: string
+  activeOpdracht?: string
+}
+
+export function Challenge({ challenge, className, activeOpdracht }: Props) {
   if (!challenge || typeof challenge !== 'object') {
     return null
   }
 
-  const slug = slugify(query)
+  const slug = slugify(challenge.title)
   if (activeOpdracht && slug !== activeOpdracht) {
     return null
   }

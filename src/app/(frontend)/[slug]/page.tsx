@@ -1,16 +1,15 @@
+import type { JSX } from 'react'
 import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { RenderBlocks } from '@/blocks'
 
-export default async function Page(
-  query: string,
-  params: Promise<{ slug: string }>,
-  searchParams: Promise<{ opdracht?: string | string[] }>,
-): {
+type PageProps = {
   params: Promise<{ slug: string }>
   searchParams: Promise<{ opdracht?: string | string[] }>
-} {
+}
+
+export default async function Page({ params, searchParams }: PageProps): Promise<JSX.Element> {
   const { slug } = await params
   const { opdracht } = await searchParams
   const activeOpdracht = typeof opdracht === 'string' ? opdracht : undefined
