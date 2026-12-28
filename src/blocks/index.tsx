@@ -1,5 +1,8 @@
 import type { ComponentType, FC } from 'react'
 import { ActionButton } from './ActionButton/Component'
+import { AnimalSelectionForm } from './AnimalSelectionForm/Component'
+import { resolveFormChallenge } from './AnimalSelectionForm/resolveChallenge'
+import { Backpack } from './Backpack/Component'
 import { ContentBlock } from './ContentBlock/Component'
 import { MapBlock } from './MapBlock/Component'
 
@@ -19,6 +22,8 @@ const blockComponents: Partial<Record<BlockItem['blockType'], ComponentType<any>
   actionButton: ActionButton,
   mapBlock: MapBlock,
   challengeBlock: Challenge,
+  backpack: Backpack,
+  animalSelectionForm: AnimalSelectionForm,
 }
 
 export const RenderBlocks: FC<{
@@ -34,15 +39,24 @@ export const RenderBlocks: FC<{
     if (!Block) return null
 
     const isMapBlock = block.blockType === 'mapBlock'
+    const formChallenge =
+      block.blockType === 'animalSelectionForm'
+        ? resolveFormChallenge(blocks, block.challenge, activeOpdracht)
+        : null
 
     return (
       <Block
-        key={block.id ?? index}
+        key={
+          block.blockType === 'animalSelectionForm'
+            ? `${block.id ?? index}:${formChallenge?.id ?? 'unconfigured'}`
+            : (block.id ?? index)
+        }
         {...block}
         className={isMapBlock ? 'block--full-bleed' : 'page-grid__block'}
         {...(isMapBlock ? { startingPoint } : {})}
         {...(block.blockType === 'contentBlock' ? { imagePadding: pageSlug !== 'welkom' } : {})}
         {...(block.blockType === 'challengeBlock' ? { activeOpdracht } : {})}
+        {...(block.blockType === 'animalSelectionForm' ? { challenge: formChallenge } : {})}
       />
     )
   })

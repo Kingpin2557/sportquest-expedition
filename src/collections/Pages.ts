@@ -1,4 +1,6 @@
 import { ActionButton } from '@/blocks/ActionButton/config'
+import { AnimalSelectionForm } from '@/blocks/AnimalSelectionForm/config'
+import { Backpack } from '@/blocks/Backpack/config'
 import { ContentBlock } from '@/blocks/ContentBlock/config'
 import { MapBlock } from '@/blocks/MapBlock/config'
 import { Challenge } from '@/blocks/Challenge/config'
@@ -81,7 +83,14 @@ export const Pages: CollectionConfig = {
             {
               type: 'blocks',
               name: 'pageLayout',
-              blocks: [ContentBlock, ActionButton, MapBlock, Challenge],
+              blocks: [
+                ContentBlock,
+                ActionButton,
+                MapBlock,
+                Challenge,
+                Backpack,
+                AnimalSelectionForm,
+              ],
             },
           ],
         },

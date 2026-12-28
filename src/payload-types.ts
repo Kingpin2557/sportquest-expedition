@@ -69,6 +69,7 @@ export interface Config {
   collections: {
     pages: Page;
     challenges: Challenge;
+    animals: Animal;
     users: User;
     media: Media;
     'payload-kv': PayloadKv;
@@ -80,6 +81,7 @@ export interface Config {
   collectionsSelect: {
     pages: PagesSelect<false> | PagesSelect<true>;
     challenges: ChallengesSelect<false> | ChallengesSelect<true>;
+    animals: AnimalsSelect<false> | AnimalsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -137,7 +139,8 @@ export interface Page {
   startTitle?: string | null;
   startLatitude?: number | null;
   startLongitude?: number | null;
-  pageLayout?: (ContentBlock | ActionButton | MapBlock | ChallengeBlock)[] | null;
+  pageLayout?:
+    (ContentBlock | ActionButton | MapBlock | ChallengeBlock | BackpackBlock | AnimalSelectionFormBlock)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -246,6 +249,25 @@ export interface Challenge {
   };
   latitude?: number | null;
   longitude?: number | null;
+  /**
+   * Select every animal required for a correct answer. Leave empty for challenges without an animal selection form.
+   */
+  correctAnimals?: (number | Animal)[] | null;
+  /**
+   * The hint earned after a correct answer. Required when correct animals are selected.
+   */
+  hint?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "animals".
+ */
+export interface Animal {
+  id: number;
+  name: string;
+  image: number | Media;
   updatedAt: string;
   createdAt: string;
 }
@@ -258,6 +280,37 @@ export interface ChallengeBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'challengeBlock';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "BackpackBlock".
+ */
+export interface BackpackBlock {
+  image: number | Media;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'backpack';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "AnimalSelectionFormBlock".
+ */
+export interface AnimalSelectionFormBlock {
+  heading: string;
+  /**
+   * Select up to nine animals to display. Configure correct answers and the earned hint on the challenge.
+   */
+  animals: (number | Animal)[];
+  /**
+   * The active ?opdracht query parameter chooses the page challenge. This fallback is used when there is no query parameter.
+   */
+  challenge?: (number | null) | Challenge;
+  submitLabel: string;
+  successMessage: string;
+  errorMessage: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'animalSelectionForm';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -316,6 +369,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'challenges';
         value: number | Challenge;
+      } | null)
+    | ({
+        relationTo: 'animals';
+        value: number | Animal;
       } | null)
     | ({
         relationTo: 'users';
@@ -386,6 +443,8 @@ export interface PagesSelect<T extends boolean = true> {
         actionButton?: T | ActionButtonSelect<T>;
         mapBlock?: T | MapBlockSelect<T>;
         challengeBlock?: T | ChallengeBlockSelect<T>;
+        backpack?: T | BackpackBlockSelect<T>;
+        animalSelectionForm?: T | AnimalSelectionFormBlockSelect<T>;
       };
   updatedAt?: T;
   createdAt?: T;
@@ -433,6 +492,29 @@ export interface ChallengeBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "BackpackBlock_select".
+ */
+export interface BackpackBlockSelect<T extends boolean = true> {
+  image?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "AnimalSelectionFormBlock_select".
+ */
+export interface AnimalSelectionFormBlockSelect<T extends boolean = true> {
+  heading?: T;
+  animals?: T;
+  challenge?: T;
+  submitLabel?: T;
+  successMessage?: T;
+  errorMessage?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "challenges_select".
  */
 export interface ChallengesSelect<T extends boolean = true> {
@@ -440,6 +522,18 @@ export interface ChallengesSelect<T extends boolean = true> {
   description?: T;
   latitude?: T;
   longitude?: T;
+  correctAnimals?: T;
+  hint?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "animals_select".
+ */
+export interface AnimalsSelect<T extends boolean = true> {
+  name?: T;
+  image?: T;
   updatedAt?: T;
   createdAt?: T;
 }

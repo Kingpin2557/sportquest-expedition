@@ -1,0 +1,165 @@
+.form {
+  padding-block: 1rem;
+}
+
+.fieldset {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.heading {
+  margin: 0;
+  font-size: clamp(0.9rem, 3.5vw, 1.1rem);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.counter {
+  flex-shrink: 0;
+  text-align: right;
+  font-size: clamp(0.8rem, 3vw, 1rem);
+  line-height: 1.4;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.4rem, 2.5vw, 1rem);
+}
+
+.option {
+  position: relative;
+  min-width: 0;
+}
+
+.checkbox {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 100%;
+  min-height: 135px;
+  padding: clamp(0.4rem, 2vw, 0.75rem);
+  border: 1.5px solid var(--primary-color);
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.artwork {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.2;
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.name {
+  max-width: 100%;
+  font-size: clamp(0.9rem, 4vw, 1.5rem);
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.checkmark {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  display: none;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.checkbox:checked + .card {
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--primary-color);
+}
+
+.checkbox:checked + .card .checkmark {
+  display: grid;
+}
+
+.checkbox:focus-visible + .card,
+.submit:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+}
+
+.checkbox:disabled:not(:checked) + .card {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.submit {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 1.5rem auto 0;
+  padding: 5px 20px;
+  border: 24px solid transparent;
+  border-image: url('/button/button-outline.svg') 20 stretch;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(1.2rem, 5vw, 35px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.submit:enabled:hover {
+  opacity: 0.8;
+}
+
+.feedback {
+  min-height: 1.5em;
+  margin: 0.75rem 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.feedback[data-result='success'] {
+  color: var(--primary-color);
+}

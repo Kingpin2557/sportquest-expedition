@@ -8,6 +8,7 @@ import sharp from 'sharp'
 
 import { Users } from './collections/Users'
 import { Challenges } from './collections/Challenges'
+import { Animals } from './collections/Animals'
 import { Pages } from './collections/Pages'
 import { Media } from './collections/Media'
 
@@ -27,7 +28,7 @@ export default buildConfig({
       collections: [Pages.slug],
     },
   },
-  collections: [Pages, Challenges, Users, Media],
+  collections: [Pages, Challenges, Animals, Users, Media],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
