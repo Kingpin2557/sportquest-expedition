@@ -31,7 +31,9 @@ export default function PageLocationPicker() {
   })
 
   const settersRef = useRef({ setLatitude, setLongitude })
-  settersRef.current = { setLatitude, setLongitude }
+  useEffect(() => {
+    settersRef.current = { setLatitude, setLongitude }
+  }, [setLatitude, setLongitude])
 
   useEffect(() => {
     if (!containerRef.current) return

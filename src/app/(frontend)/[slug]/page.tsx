@@ -12,6 +12,15 @@ type PageProps = {
 export default async function Page({ params, searchParams }: PageProps): Promise<JSX.Element> {
   const { slug } = await params
   const { opdracht } = await searchParams
+  const isChallengePage = slug === 'opdracht' || slug === 'opdrachten'
+
+  if (
+    (isChallengePage || opdracht !== undefined) &&
+    (typeof opdracht !== 'string' || opdracht.trim() === '')
+  ) {
+    notFound()
+  }
+
   const activeOpdracht = typeof opdracht === 'string' ? opdracht : undefined
   const payload = await getPayload({ config })
 

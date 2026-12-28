@@ -32,7 +32,9 @@ export default function LocationPicker() {
 
   // Keep the latest setters available to map event handlers.
   const settersRef = useRef({ setLatitude, setLongitude })
-  settersRef.current = { setLatitude, setLongitude }
+  useEffect(() => {
+    settersRef.current = { setLatitude, setLongitude }
+  }, [setLatitude, setLongitude])
 
   // Create the map once.
   useEffect(() => {
