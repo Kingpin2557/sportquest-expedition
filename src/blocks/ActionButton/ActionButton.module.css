@@ -1,0 +1,58 @@
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 24px;
+  border: 24px solid transparent;
+  border-image: url('/button/button-outline.svg') 20 stretch;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 35px;
+  line-height: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.previousWrapper {
+  flex: 0 0 auto;
+}
+
+.control.previous {
+  width: fit-content;
+  min-width: min(96px, 100%);
+  min-height: 43px;
+  margin: 0;
+  border: 0;
+  background: url('/button/button-outline-compact.svg') center / 100% 100% no-repeat;
+  font-size: var(--paragraph-font-size, 16px);
+  line-height: var(--paragraph-line-height, 1.4);
+}
+
+.previous > span {
+  min-width: 0;
+  font-size: var(--paragraph-font-size, 16px);
+  line-height: var(--paragraph-line-height, 1.4);
+  overflow-wrap: anywhere;
+}
+
+.control:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+}
+
+.control:active {
+  opacity: 0.7;
+}
+
+.icon {
+  display: block;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  max-width: none;
+  object-fit: contain;
+}

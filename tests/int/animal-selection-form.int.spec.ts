@@ -5,9 +5,13 @@ import type { Animal, AnimalSelectionFormBlock, Challenge, Media } from '../../s
 import { AnimalSelectionForm } from '../../src/blocks/AnimalSelectionForm/Component'
 import styles from '../../src/blocks/AnimalSelectionForm/AnimalSelectionForm.module.css'
 
-const { addEarnedHint } = vi.hoisted(() => ({ addEarnedHint: vi.fn() }))
+const { addEarnedHint, recordChallengeSolved } = vi.hoisted(() => ({
+  addEarnedHint: vi.fn(),
+  recordChallengeSolved: vi.fn(),
+}))
 
 vi.mock('@/utilities/earnedHints', () => ({ addEarnedHint }))
+vi.mock('@/utilities/recordChallengeSolved', () => ({ recordChallengeSolved }))
 vi.mock('next/image', () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => createElement('img', props),
 }))
@@ -87,7 +91,7 @@ function getCounter(form: HTMLFormElement) {
 }
 
 function getFeedback(form: HTMLFormElement) {
-  return form.querySelector('p[role="status"]')!
+  return form.querySelector('h2[aria-live="polite"]')!
 }
 
 function click(element: HTMLElement) {
@@ -104,6 +108,7 @@ function submitDirectly(form: HTMLFormElement) {
 
 beforeEach(() => {
   addEarnedHint.mockClear()
+  recordChallengeSolved.mockReset().mockResolvedValue(true)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   container = document.createElement('div')
   document.body.append(container)
@@ -126,6 +131,7 @@ describe('AnimalSelectionForm', () => {
     const labels = getLabels(form)
     const checkboxes = getCheckboxes(form)
 
+    expect(form.dataset.blockType).toBe('animal-selection-form')
     expect(heading.textContent).toBe(block.heading)
     expect(form.getAttribute('aria-labelledby')).toBe(heading.id)
     expect(fieldset.getAttribute('aria-labelledby')).toBe(heading.id)
@@ -145,8 +151,9 @@ describe('AnimalSelectionForm', () => {
       expect(label.querySelector(`.${styles.name}`)?.textContent).toBe(animals[index].name)
       expect(img.getAttribute('src')).toBe(image.url)
       expect(img.getAttribute('alt')).toBe('')
-      expect(img.getAttribute('width')).toBe('160')
-      expect(img.getAttribute('height')).toBe('140')
+      expect(img.getAttribute('width')).toBe('96')
+      expect(img.getAttribute('height')).toBe('96')
+      expect(img.getAttribute('sizes')).toBe('64px')
       expect(img.classList.contains(styles.image)).toBe(true)
     })
     expect(getSubmit(form).textContent).toBe(block.submitLabel)
@@ -163,7 +170,10 @@ describe('AnimalSelectionForm', () => {
       true,
     )
     expect(getSubmit(form).disabled).toBe(true)
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
+    expect(form.querySelectorAll(`.${styles.resultIcon}`)).toHaveLength(0)
+    expect(form.querySelector('p')).toBeNull()
+    expect(getFeedback(form).getAttribute('aria-atomic')).toBe('true')
     expect(addEarnedHint).not.toHaveBeenCalled()
   })
 
@@ -182,6 +192,9 @@ describe('AnimalSelectionForm', () => {
     expect(getCounter(form).textContent).toBe('2/2 geselecteerd')
     expect(getSubmit(form).disabled).toBe(false)
     expect(checkboxes.map((checkbox) => checkbox.disabled)).toEqual([false, false, true, true])
+    expect(form.querySelectorAll(`.${styles.resultIcon}`)).toHaveLength(0)
+    expect(form.hasAttribute('data-result')).toBe(false)
+    expect(getFeedback(form).textContent).toBe(block.heading)
 
     click(labels[2])
     expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, true, false, false])
@@ -203,13 +216,13 @@ describe('AnimalSelectionForm', () => {
     if (count === 1) click(getLabels(form)[0])
 
     click(getSubmit(form))
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
     const event = submitDirectly(form)
 
     expect(event.defaultPrevented).toBe(true)
     expect(getSubmit(form).disabled).toBe(true)
     expect(getCounter(form).textContent).toBe(`${count}/2 geselecteerd`)
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
     expect(getFeedback(form).hasAttribute('data-result')).toBe(false)
     expect(addEarnedHint).not.toHaveBeenCalled()
   })
@@ -226,9 +239,17 @@ describe('AnimalSelectionForm', () => {
     const feedback = getFeedback(form)
     expect(feedback.textContent).toBe(block.errorMessage)
     expect(feedback.getAttribute('data-result')).toBe('error')
+    expect(form.dataset.result).toBe('error')
+    expect(
+      Array.from(form.querySelectorAll(`.${styles.resultIcon}`), (icon) => icon.textContent),
+    ).toEqual(['×', '×'])
+    expect(getLabels(form).filter((label) => label.querySelector(`.${styles.resultIcon}`))).toEqual(
+      indices.map((index) => getLabels(form)[index]),
+    )
     expect(getSubmit(form).getAttribute('aria-describedby')).toBe(feedback.id)
     expect(getCounter(form).textContent).toBe('2/2 geselecteerd')
     expect(addEarnedHint).not.toHaveBeenCalled()
+    expect(recordChallengeSolved).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -247,6 +268,14 @@ describe('AnimalSelectionForm', () => {
       expect(event.defaultPrevented).toBe(true)
       expect(getFeedback(form).textContent).toBe(block.successMessage)
       expect(getFeedback(form).getAttribute('data-result')).toBe('success')
+      expect(form.dataset.result).toBe('success')
+      expect(getCounter(form).textContent).toBe('2/2 geselecteerd')
+      expect(
+        Array.from(form.querySelectorAll(`.${styles.resultIcon}`), (icon) => icon.textContent),
+      ).toEqual(['✓', '✓'])
+      expect(
+        getLabels(form).filter((label) => label.querySelector(`.${styles.resultIcon}`)),
+      ).toEqual([getLabels(form)[0], getLabels(form)[2]])
       expect(getSubmit(form).getAttribute('aria-describedby')).toBe(getFeedback(form).id)
       expect(getCheckboxes(form).map((checkbox) => checkbox.checked)).toEqual([
         true,
@@ -255,6 +284,10 @@ describe('AnimalSelectionForm', () => {
         false,
       ])
       expect(addEarnedHint).toHaveBeenCalledExactlyOnceWith(earnedHint)
+      expect(recordChallengeSolved).toHaveBeenCalledExactlyOnceWith(challenge.id, [
+        animals[2].id,
+        animals[0].id,
+      ])
     },
   )
 
@@ -269,18 +302,75 @@ describe('AnimalSelectionForm', () => {
     expect(addEarnedHint).toHaveBeenCalledTimes(testCase.name === 'success' ? 1 : 0)
 
     click(getLabels(form)[testCase.remove])
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
+    expect(form.hasAttribute('data-result')).toBe(false)
+    expect(form.querySelectorAll(`.${styles.resultIcon}`)).toHaveLength(0)
     expect(getFeedback(form).hasAttribute('data-result')).toBe(false)
     expect(getSubmit(form).hasAttribute('aria-describedby')).toBe(false)
     expect(getSubmit(form).disabled).toBe(true)
 
     click(getLabels(form)[testCase.replace])
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
     click(getSubmit(form))
     expect(getFeedback(form).textContent).toBe(
       testCase.name === 'error' ? block.successMessage : block.errorMessage,
     )
     expect(addEarnedHint).toHaveBeenCalledExactlyOnceWith(earnedHint)
+  })
+
+  it('includes the uploaded hint image when awarding a correct answer', () => {
+    const form = renderForm({ challenge: { ...challenge, hintImage: image } })
+    click(getLabels(form)[0])
+    click(getLabels(form)[2])
+    click(getSubmit(form))
+    expect(addEarnedHint).toHaveBeenCalledExactlyOnceWith({
+      ...earnedHint,
+      image: { url: image.url, alt: image.alt },
+    })
+  })
+
+  it.each([undefined, null, image.id, { ...image, url: null }])(
+    'keeps hints usable without a populated image URL (%j)',
+    (hintImage) => {
+      const form = renderForm({ challenge: { ...challenge, hintImage } })
+      click(getLabels(form)[0])
+      click(getLabels(form)[2])
+      click(getSubmit(form))
+      expect(addEarnedHint).toHaveBeenCalledExactlyOnceWith(earnedHint)
+    },
+  )
+
+  it('keeps the hint and success feedback when admin sync fails, and retries on resubmit', async () => {
+    recordChallengeSolved.mockResolvedValueOnce(false)
+    const form = renderForm()
+    click(getLabels(form)[0])
+    click(getLabels(form)[2])
+    await act(async () => click(getSubmit(form)))
+    expect(getFeedback(form).textContent).toBe(block.successMessage)
+    expect(form.querySelector('small[role="status"]')?.textContent).toContain(
+      'Je hint staat in je rugzak.',
+    )
+    expect(addEarnedHint).toHaveBeenCalledExactlyOnceWith(earnedHint)
+    await act(async () => click(getSubmit(form)))
+    expect(recordChallengeSolved).toHaveBeenCalledTimes(2)
+    expect(form.querySelector('small[role="status"]')).toBeNull()
+  })
+
+  it('ignores a stale sync failure after the selection changes', async () => {
+    let finish: (recorded: boolean) => void = () => {}
+    recordChallengeSolved.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        finish = resolve
+      }),
+    )
+    const form = renderForm()
+    click(getLabels(form)[0])
+    click(getLabels(form)[2])
+    click(getSubmit(form))
+    click(getLabels(form)[0])
+    await act(async () => finish(false))
+    expect(getFeedback(form).textContent).toBe(block.heading)
+    expect(form.querySelector('small[role="status"]')).toBeNull()
   })
 
   it('tracks duplicate animal names independently by ID', () => {
@@ -328,7 +418,7 @@ describe('AnimalSelectionForm', () => {
     click(labels[0])
     expect(getCounter(form).textContent).toBe('1/2 geselecteerd')
     submitDirectly(form)
-    expect(getFeedback(form).textContent).toBe('')
+    expect(getFeedback(form).textContent).toBe(block.heading)
     expect(addEarnedHint).not.toHaveBeenCalled()
 
     click(labels[2])
@@ -382,7 +472,7 @@ describe('AnimalSelectionForm', () => {
       true,
     )
     expect(getSubmit(second).disabled).toBe(true)
-    expect(getFeedback(second).textContent).toBe('')
+    expect(getFeedback(second).textContent).toBe('Andere vriendjes')
 
     click(getLabels(second)[1])
     click(getSubmit(second))
@@ -392,7 +482,7 @@ describe('AnimalSelectionForm', () => {
     expect(addEarnedHint).toHaveBeenCalledTimes(1)
 
     click(getLabels(first)[0])
-    expect(getFeedback(first).textContent).toBe('')
+    expect(getFeedback(first).textContent).toBe(block.heading)
     expect(getCounter(second).textContent).toBe('1/1 geselecteerd')
     expect(getFeedback(second).textContent).toBe('Probeer het tweede formulier opnieuw.')
 

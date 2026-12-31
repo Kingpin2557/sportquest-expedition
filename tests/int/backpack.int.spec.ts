@@ -6,6 +6,7 @@ import type { BackpackBlock, Media } from '../../src/payload-types'
 import { Backpack } from '../../src/blocks/Backpack/Component'
 import styles from '../../src/blocks/Backpack/Backpack.module.css'
 import { addEarnedHint } from '../../src/utilities/earnedHints'
+import * as earnedHintsStore from '../../src/utilities/earnedHints'
 
 vi.mock('next/image', () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => createElement('img', props),
@@ -64,6 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
   previousOverflow = document.body.style.overflow
   container = document.createElement('div')
   document.body.append(container)
@@ -76,9 +78,149 @@ afterEach(() => {
   container.remove()
   document.body.style.overflow = previousOverflow
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('Backpack', () => {
+  it('lays out an uploaded icon beside the complete title and multiline hint text', () => {
+    const hint = {
+      challengeId: 12,
+      title: 'Zoek het verborgen symbool op het plein',
+      hint: `${'Volg de groene tekens langs de rand van het plein. '.repeat(30)}\n  Kijk ook achter de fontein.`,
+      image: { url: '/media/fountain.png', alt: 'Een fontein als aanwijzing' },
+    }
+    vi.spyOn(earnedHintsStore, 'useEarnedHints').mockReturnValue([hint])
+    renderBackpack()
+    click(getTrigger())
+
+    const card = getDialog().querySelector('ul > li')!
+    const icon = card.querySelector('img')!
+    const body = card.querySelector(`.${styles.hintBody}`)!
+    expect(card.classList.contains(styles.hint)).toBe(true)
+    expect(card.children).toHaveLength(2)
+    expect(card.firstElementChild).toBe(icon)
+    expect(card.lastElementChild).toBe(body)
+    expect(icon.classList.contains(styles.hintImage)).toBe(true)
+    expect(icon.getAttribute('src')).toBe(hint.image.url)
+    expect(icon.getAttribute('alt')).toBe(hint.image.alt)
+    expect(icon.getAttribute('width')).toBe('64')
+    expect(icon.getAttribute('height')).toBe('64')
+    expect(body.querySelector('h3')?.textContent).toBe(hint.title)
+    expect(body.querySelector('p')?.textContent).toBe(hint.hint)
+    expect(body.querySelector('p')?.classList.contains(styles.hintText)).toBe(true)
+  })
+
+  it('loads the current uploaded image beside an already-earned hint when opened', async () => {
+    addEarnedHint({ challengeId: 13, title: 'De oude brug', hint: 'Kijk onder de boog.' })
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        docs: [{ id: 13, hintImage: { url: '/api/media/file/bridge.png', alt: 'Een brug' } }],
+      }),
+    })
+    vi.stubGlobal('fetch', fetch)
+    renderBackpack()
+    expect(fetch).not.toHaveBeenCalled()
+    await act(async () => click(getTrigger()))
+    const card = getDialog().querySelector('li')!
+    expect(card.firstElementChild?.tagName).toBe('IMG')
+    expect(card.querySelector('img')?.getAttribute('src')).toBe('/api/media/file/bridge.png')
+    expect(card.querySelector('h3')?.textContent).toBe('De oude brug')
+    expect(getTrigger().querySelector(`.${styles.badge}`)?.textContent).toBe('1')
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        docs: [{ id: 13, hintImage: { url: '/api/media/file/replaced.png', alt: 'Vervangen' } }],
+      }),
+    })
+    click(getDialog().querySelector('button')!)
+    await act(async () => click(getTrigger()))
+    expect(card.querySelector('img')?.getAttribute('src')).toBe('/api/media/file/replaced.png')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('renders legacy text-only hints without an icon or empty image column', () => {
+    const hint = {
+      challengeId: 13,
+      title: 'De oude brug',
+      hint: 'Kijk onder de boog.\n  Volg daarna het water.',
+    }
+    addEarnedHint(hint)
+    renderBackpack()
+    click(getTrigger())
+
+    const card = getDialog().querySelector('li')!
+    expect(card.querySelector('img')).toBeNull()
+    expect(card.querySelector(`.${styles.hintImage}`)).toBeNull()
+    expect(card.children).toHaveLength(1)
+    expect(card.firstElementChild?.classList.contains(styles.hintBody)).toBe(true)
+    expect(card.querySelector('h3')?.textContent).toBe(hint.title)
+    expect(card.querySelector('p')?.textContent).toBe(hint.hint)
+  })
+
+  it('omits the badge at zero while associating a live count with the trigger', () => {
+    renderBackpack()
+
+    const trigger = getTrigger()
+    const status = document.getElementById(trigger.getAttribute('aria-describedby')!)!
+    expect(trigger.querySelector(`.${styles.badge}`)).toBeNull()
+    expect(trigger.getAttribute('aria-label')).toBe('Open de verdiende hints')
+    expect(status.textContent).toBe('0 verdiende hints')
+    expect(status.getAttribute('role')).toBe('status')
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(status.getAttribute('aria-atomic')).toBe('true')
+    expect(status.classList.contains(styles.srOnly)).toBe(true)
+  })
+
+  it.each([1, 3, 12])('shows the total of %i persisted unique hints in the badge', (count) => {
+    for (let index = 0; index < count; index++) {
+      addEarnedHint({ challengeId: index, title: `Plek ${index}`, hint: `Hint ${index}` })
+    }
+    renderBackpack()
+
+    const badge = getTrigger().querySelector(`.${styles.badge}`)!
+    const status = document.getElementById(getTrigger().getAttribute('aria-describedby')!)!
+    expect(badge.textContent).toBe(String(count))
+    expect(badge.getAttribute('aria-hidden')).toBe('true')
+    expect(status.textContent).toBe(count === 1 ? '1 verdiende hint' : `${count} verdiende hints`)
+  })
+
+  it('updates the badge live without double-counting repeat awards or clearing read hints', () => {
+    renderBackpack()
+    const trigger = getTrigger()
+    const status = document.getElementById(trigger.getAttribute('aria-describedby')!)!
+    const hint = { challengeId: 7, title: 'De toren', hint: 'Kijk omhoog' }
+
+    act(() => addEarnedHint(hint))
+    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('1')
+    expect(status.textContent).toBe('1 verdiende hint')
+
+    click(trigger)
+    act(() => {
+      addEarnedHint({ ...hint, hint: 'Kijk nog hoger' })
+      addEarnedHint({ challengeId: 8, title: 'Het plein', hint: 'Bij de fontein' })
+      addEarnedHint(hint)
+    })
+    expect(trigger.querySelectorAll(`.${styles.badge}`)).toHaveLength(1)
+    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('2')
+    expect(status.textContent).toBe('2 verdiende hints')
+    expect(getDialog().querySelectorAll('li')).toHaveLength(2)
+
+    click(getDialog().querySelector('button')!)
+    click(trigger)
+    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('2')
+
+    act(() => {
+      window.localStorage.clear()
+      window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    })
+    expect(trigger.querySelector(`.${styles.badge}`)).toBeNull()
+    expect(status.textContent).toBe('0 verdiende hints')
+    expect(getDialog().querySelector('ul')).toBeNull()
+  })
+
   it('renders and updates earned hints immediately as plain text in a semantic list', () => {
     renderBackpack()
     click(getTrigger())

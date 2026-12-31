@@ -41,6 +41,7 @@ const challenge: Challenge = {
   },
   correctAnimals: [animals[0].id, animals[2].id],
   hint: '  Zoek bij de grote boom.\n  Kijk onder de takken.  ',
+  hintImage: { ...image, id: 2, url: '/media/tree.png', alt: 'Een grote boom' },
   ...timestamps,
 }
 const secondChallenge: Challenge = {
@@ -49,6 +50,7 @@ const secondChallenge: Challenge = {
   title: 'De oude brug',
   correctAnimals: [animals[1].id, animals[3].id],
   hint: 'Zoek onder de middelste boog.',
+  hintImage: null,
 }
 const block: AnimalSelectionFormBlock = {
   blockType: 'animalSelectionForm',
@@ -63,6 +65,7 @@ const expectedHint = {
   challengeId: challenge.id,
   title: challenge.title,
   hint: challenge.hint!.trim(),
+  image: { url: '/media/tree.png', alt: 'Een grote boom' },
 }
 const expectedSecondHint = {
   challengeId: secondChallenge.id,
@@ -140,6 +143,10 @@ function clearProgress() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, json: async () => ({ correct: true }) }),
+  )
   clearProgress()
   previousOverflow = document.body.style.overflow
   container = document.createElement('div')
@@ -175,7 +182,7 @@ describe('challenge hints integration', () => {
     expect(form.querySelectorAll('input:checked')).toHaveLength(2)
     submit(form)
 
-    expect(form.querySelector('p[data-result="error"]')?.textContent).toBe(block.errorMessage)
+    expect(form.querySelector('h2[data-result="error"]')?.textContent).toBe(block.errorMessage)
     expect(window.localStorage.getItem(storageKey)).toBeNull()
     expect(dialog.querySelectorAll('li')).toHaveLength(0)
     expect(dialog.querySelector('ul')).toBeNull()
@@ -185,13 +192,24 @@ describe('challenge hints integration', () => {
     expect(window.localStorage.getItem(storageKey)).toBeNull()
     submit(form)
 
-    expect(form.querySelector('p[data-result="success"]')?.textContent).toBe(block.successMessage)
+    expect(form.querySelector('h2[data-result="success"]')?.textContent).toBe(block.successMessage)
     expect(getDialog()).toBe(dialog)
     expect(dialog.open).toBe(true)
     expect(showModal).toHaveBeenCalledOnce()
     expect(dialog.querySelectorAll('ul > li')).toHaveLength(1)
     expect(dialog.querySelector('li h3')?.textContent).toBe(challenge.title)
     expect(dialog.querySelector('li p')?.textContent).toBe(expectedHint.hint)
+    expect(dialog.querySelector('li img')?.getAttribute('src')).toBe(expectedHint.image.url)
+    expect(dialog.querySelector('li img')?.getAttribute('alt')).toBe(expectedHint.image.alt)
+    const trigger = document.body.querySelector('button[aria-haspopup="dialog"]')!
+    expect(trigger.querySelector('span[aria-hidden="true"]')?.textContent).toBe('1')
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/challenges/${challenge.id}/submit`,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ animalIds: [animals[0].id, animals[2].id] }),
+      }),
+    )
     expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([expectedHint])
 
     submit(form)
@@ -214,6 +232,7 @@ describe('challenge hints integration', () => {
     expect(getDialog().querySelectorAll('ul > li')).toHaveLength(1)
     expect(getDialog().querySelector('li h3')?.textContent).toBe(challenge.title)
     expect(getDialog().querySelector('li p')?.textContent).toBe(expectedHint.hint)
+    expect(getDialog().querySelector('li img')?.getAttribute('src')).toBe(expectedHint.image.url)
   })
 
   it('keeps hints from two challenges separate in the same mounted Backpack', () => {
@@ -236,7 +255,7 @@ describe('challenge hints integration', () => {
     submit(secondForm)
     submit(secondForm)
 
-    expect(secondForm.querySelector('p[data-result="success"]')?.textContent).toBe(
+    expect(secondForm.querySelector('h2[data-result="success"]')?.textContent).toBe(
       block.successMessage,
     )
     expect(getDialog()).toBe(dialog)

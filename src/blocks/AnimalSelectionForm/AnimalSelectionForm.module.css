@@ -1,5 +1,7 @@
 .form {
-  padding-block: 1rem;
+  --selection-error-color: #b42318;
+  flex: 0 0 auto;
+  padding-block: 0.25rem;
 }
 
 .fieldset {
@@ -15,14 +17,31 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 }
 
 .heading {
+  min-width: 0;
   margin: 0;
-  font-size: clamp(0.9rem, 3.5vw, 1.1rem);
+  font-size: clamp(0.85rem, 3vw, 1rem);
   font-weight: 400;
   line-height: 1.4;
+}
+
+.heading[data-result='success'] {
+  color: var(--success-color);
+}
+
+.syncWarning {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--selection-error-color);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.heading[data-result='error'] {
+  color: var(--selection-error-color);
 }
 
 .counter {
@@ -35,7 +54,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(0.4rem, 2.5vw, 1rem);
+  gap: clamp(0.35rem, 1.5vw, 0.6rem);
 }
 
 .option {
@@ -58,10 +77,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem;
   height: 100%;
-  min-height: 135px;
-  padding: clamp(0.4rem, 2vw, 0.75rem);
+  min-height: 44px;
+  padding: 0.35rem;
   border: 1.5px solid var(--primary-color);
   border-radius: 18px;
   background: transparent;
@@ -70,10 +89,10 @@
 
 .artwork {
   display: grid;
-  flex: 1;
+  flex: 0 0 auto;
   place-items: center;
-  width: 100%;
-  aspect-ratio: 1.2;
+  width: min(100%, clamp(40px, 7.5dvh, 64px));
+  aspect-ratio: 1;
 }
 
 .image {
@@ -85,17 +104,17 @@
 
 .name {
   max-width: 100%;
-  font-size: clamp(0.9rem, 4vw, 1.5rem);
+  font-size: clamp(0.8rem, 2.8vw, 1rem);
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-.checkmark {
+.resultIcon {
   position: absolute;
   top: 0.3rem;
   right: 0.3rem;
-  display: none;
+  display: grid;
   place-items: center;
   width: 1.3rem;
   height: 1.3rem;
@@ -107,12 +126,21 @@
 }
 
 .checkbox:checked + .card {
-  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
   box-shadow: inset 0 0 0 1px var(--primary-color);
 }
 
-.checkbox:checked + .card .checkmark {
-  display: grid;
+.form[data-result='success'] .checkbox:checked + .card {
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.form[data-result='error'] .checkbox:checked + .card {
+  border-color: var(--selection-error-color);
+  background: color-mix(in srgb, var(--selection-error-color) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--selection-error-color);
+}
+
+.form[data-result='error'] .resultIcon {
+  background: var(--selection-error-color);
 }
 
 .checkbox:focus-visible + .card,
@@ -130,14 +158,14 @@
   display: block;
   width: fit-content;
   max-width: 100%;
-  margin: 1.5rem auto 0;
-  padding: 5px 20px;
-  border: 24px solid transparent;
+  margin: 0.5rem auto 0;
+  padding: 3px 12px;
+  border: 16px solid transparent;
   border-image: url('/button/button-outline.svg') 20 stretch;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: clamp(1.2rem, 5vw, 35px);
+  font-size: clamp(1rem, 3.5vw, 1.35rem);
   line-height: 1.2;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -152,14 +180,35 @@
   opacity: 0.8;
 }
 
-.feedback {
-  min-height: 1.5em;
-  margin: 0.75rem 0 0;
-  font-size: 1rem;
-  line-height: 1.5;
-  text-align: center;
-}
+@media (max-height: 650px) {
+  .form {
+    padding-block: 0;
+  }
 
-.feedback[data-result='success'] {
-  color: var(--primary-color);
+  .header {
+    margin-bottom: 0.35rem;
+  }
+
+  .heading {
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .counter {
+    font-size: 0.75rem;
+  }
+
+  .card {
+    gap: 0.125rem;
+    padding: 0.25rem;
+  }
+
+  .artwork {
+    width: min(100%, 40px);
+  }
+
+  .submit {
+    margin-top: 0.35rem;
+    border-width: 12px;
+  }
 }

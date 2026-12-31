@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { BackpackBlock } from '@/payload-types'
-import { useEarnedHints } from '@/utilities/earnedHints'
+import { refreshEarnedHintImages, useEarnedHints } from '@/utilities/earnedHints'
 import styles from './Backpack.module.css'
 
 const subscribe = () => () => {}
@@ -20,6 +20,9 @@ export function Backpack({ image }: BackpackBlock) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const dialogId = useId()
   const titleId = useId()
+  const countId = useId()
+  const hintCount = earnedHints.length
+  const hintIds = earnedHints.map(({ challengeId }) => challengeId).join(',')
 
   useEffect(() => {
     if (!isOpen) return
@@ -31,6 +34,13 @@ export function Backpack({ image }: BackpackBlock) {
     }
   }, [isOpen])
 
+  useEffect(() => {
+    if (!isOpen || !hintIds) return
+    const controller = new AbortController()
+    void refreshEarnedHintImages(controller.signal)
+    return () => controller.abort()
+  }, [isOpen, hintIds])
+
   if (!mounted || typeof image !== 'object' || !image?.url) return null
 
   return createPortal(
@@ -40,6 +50,7 @@ export function Backpack({ image }: BackpackBlock) {
         type="button"
         className={styles.trigger}
         aria-label="Open de verdiende hints"
+        aria-describedby={countId}
         aria-haspopup="dialog"
         aria-controls={dialogId}
         aria-expanded={isOpen}
@@ -55,7 +66,21 @@ export function Backpack({ image }: BackpackBlock) {
           height={64}
           className={styles.image}
         />
+        {hintCount > 0 && (
+          <span className={styles.badge} aria-hidden="true">
+            {hintCount}
+          </span>
+        )}
       </button>
+      <span
+        id={countId}
+        className={styles.srOnly}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {hintCount === 1 ? '1 verdiende hint' : `${hintCount} verdiende hints`}
+      </span>
       <dialog
         ref={dialogRef}
         id={dialogId}
@@ -86,10 +111,21 @@ export function Backpack({ image }: BackpackBlock) {
           <div className={styles.content}>
             {earnedHints.length > 0 && (
               <ul className={styles.hints}>
-                {earnedHints.map(({ challengeId, title, hint }) => (
+                {earnedHints.map(({ challengeId, title, hint, image: hintImage }) => (
                   <li key={challengeId} className={styles.hint}>
-                    <h3 className={styles.hintTitle}>{title}</h3>
-                    <p className={styles.hintText}>{hint}</p>
+                    {hintImage && (
+                      <Image
+                        src={hintImage.url}
+                        alt={hintImage.alt}
+                        width={64}
+                        height={64}
+                        className={styles.hintImage}
+                      />
+                    )}
+                    <div className={styles.hintBody}>
+                      <h3 className={styles.hintTitle}>{title}</h3>
+                      <p className={styles.hintText}>{hint}</p>
+                    </div>
                   </li>
                 ))}
               </ul>

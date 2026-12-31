@@ -1,6 +1,7 @@
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { ChallengeBlock as ChallengeBlockProps } from '@/payload-types'
 import { slugify } from '../../utilities/slugify'
+import styles from './Challenge.module.css'
 
 type Props = ChallengeBlockProps & {
   className?: string
@@ -15,9 +16,22 @@ export function Challenge({ challenge, className, activeOpdracht }: Props) {
         if (activeOpdracht && slugify(item.title) !== activeOpdracht) return null
 
         return (
-          <section key={item.id} className={className}>
-            <h2>{item.title}</h2>
-            {item.description && <RichText data={item.description} />}
+          <section
+            key={item.id}
+            data-block-type="challenge"
+            className={`${styles.challenge} ${className ?? ''}`}
+          >
+            <h2 className={styles.title}>{item.title}</h2>
+            {item.description && (
+              <div
+                className={styles.description}
+                role="region"
+                aria-label={`Beschrijving: ${item.title}`}
+                tabIndex={0}
+              >
+                <RichText data={item.description} />
+              </div>
+            )}
           </section>
         )
       })}

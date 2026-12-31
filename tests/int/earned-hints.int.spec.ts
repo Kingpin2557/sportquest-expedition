@@ -104,6 +104,150 @@ describe('earned hints browser progress', () => {
     expect(displayed()).toEqual([first])
   })
 
+  it('persists uploaded hint images across a fresh store load', async () => {
+    const withImage = { ...first, image: { url: '/api/media/file/toren.png', alt: 'Een toren' } }
+    store.addEarnedHint(withImage)
+    vi.resetModules()
+    store = await import('../../src/utilities/earnedHints')
+    mount()
+    expect(displayed()).toEqual([withImage])
+    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([withImage])
+  })
+
+  it.each([
+    null,
+    {},
+    { url: '/media/hint.png' },
+    { url: 'javascript:alert(1)', alt: '' },
+    { url: '//example.com/image.png', alt: '' },
+  ])('drops malformed optional images without losing legacy hints (%j)', (image) => {
+    window.localStorage.setItem(storageKey, JSON.stringify([{ ...first, image }]))
+    mount()
+    expect(displayed()).toEqual([first])
+  })
+
+  it('keeps valid remote image metadata and strips unneeded image fields', () => {
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify([
+        { ...first, image: { url: 'https://example.com/hint.png', alt: 'Hint', extra: 'drop' } },
+      ]),
+    )
+    mount()
+    expect(displayed()).toEqual([
+      { ...first, image: { url: 'https://example.com/hint.png', alt: 'Hint' } },
+    ])
+  })
+
+  it('refreshes images for earned hints without awarding unearned challenges', async () => {
+    store.addEarnedHint(first)
+    mount()
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        docs: [
+          {
+            id: first.challengeId,
+            hintImage: { url: '/api/media/file/tower.png', alt: 'Een toren' },
+          },
+          {
+            id: second.challengeId,
+            hintImage: { url: '/api/media/file/bridge.png', alt: 'Een brug' },
+          },
+        ],
+      }),
+    })
+    vi.stubGlobal('fetch', fetch)
+    await act(async () => store.refreshEarnedHintImages())
+    const expected = [{ ...first, image: { url: '/api/media/file/tower.png', alt: 'Een toren' } }]
+    expect(displayed()).toEqual(expected)
+    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual(expected)
+    const url = new URL(fetch.mock.calls[0][0], 'https://example.test')
+    expect(url.pathname).toBe('/api/challenges')
+    expect(url.searchParams.get('where[id][in]')).toBe(String(first.challengeId))
+    expect(url.searchParams.get('depth')).toBe('1')
+    expect(url.searchParams.get('select[hintImage]')).toBe('true')
+  })
+
+  it('updates changed images and removes an image cleared in the admin', async () => {
+    store.addEarnedHint({ ...first, image: { url: '/media/old.png', alt: 'Oud' } })
+    mount()
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          docs: [
+            { id: first.challengeId, hintImage: { url: '/api/media/file/new.png', alt: 'Nieuw' } },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ docs: [{ id: first.challengeId, hintImage: null }] }),
+      })
+    vi.stubGlobal('fetch', fetch)
+    await act(async () => store.refreshEarnedHintImages())
+    expect(displayed()[0].image).toEqual({ url: '/api/media/file/new.png', alt: 'Nieuw' })
+    await act(async () => store.refreshEarnedHintImages())
+    expect(displayed()).toEqual([first])
+  })
+
+  it.each([
+    { ok: false },
+    { ok: true, json: async () => null },
+    { ok: true, json: async () => ({ docs: 'invalid' }) },
+    { ok: true, json: async () => ({ docs: [{ id: first.challengeId, hintImage: 123 }] }) },
+  ])(
+    'preserves cached images when a refresh fails or media is unresolved (%j)',
+    async (response) => {
+      const hint = { ...first, image: { url: '/media/cached.png', alt: 'Bewaard' } }
+      store.addEarnedHint(hint)
+      mount()
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+      await act(async () => store.refreshEarnedHintImages())
+      expect(displayed()).toEqual([hint])
+    },
+  )
+
+  it('preserves progress while offline and skips requests when no hints are earned', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Offline'))
+    vi.stubGlobal('fetch', fetch)
+    await store.refreshEarnedHintImages()
+    expect(fetch).not.toHaveBeenCalled()
+    store.addEarnedHint(first)
+    mount()
+    await act(async () => store.refreshEarnedHintImages())
+    expect(displayed()).toEqual([first])
+  })
+
+  it('does not restore cleared hints when a delayed image refresh completes', async () => {
+    store.addEarnedHint(first)
+    mount()
+    let finish: (value: unknown) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      ),
+    )
+    const loading = store.refreshEarnedHintImages()
+    window.localStorage.clear()
+    storageEvent(null)
+    await act(async () => {
+      finish({
+        ok: true,
+        json: async () => ({
+          docs: [{ id: first.challengeId, hintImage: { url: '/media/new.png', alt: '' } }],
+        }),
+      })
+      await loading
+    })
+    expect(displayed()).toEqual([])
+  })
+
   it('uses a stable empty server snapshot and hydrates persisted browser hints', async () => {
     window.localStorage.setItem(storageKey, JSON.stringify([first]))
     const read = vi.spyOn(Storage.prototype, 'getItem')

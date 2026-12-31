@@ -208,7 +208,10 @@ export interface Media {
  */
 export interface ActionButton {
   button: string;
-  url: string;
+  goBack?: boolean | null;
+  url?: string | null;
+  showIcon?: boolean | null;
+  icon?: (number | null) | Media;
   id?: string | null;
   blockName?: string | null;
   blockType: 'actionButton';
@@ -231,6 +234,14 @@ export interface MapBlock {
  */
 export interface Challenge {
   id: number;
+  /**
+   * Solved at least once by any visitor. This status is global, not per visitor.
+   */
+  solved?: boolean | null;
+  /**
+   * When a visitor last submitted a correct answer (global timestamp).
+   */
+  solvedAt?: string | null;
   title: string;
   description: {
     root: {
@@ -257,6 +268,10 @@ export interface Challenge {
    * The hint earned after a correct answer. Required when correct animals are selected.
    */
   hint?: string | null;
+  /**
+   * Optional image displayed beside the earned hint in Backpack.
+   */
+  hintImage?: (number | null) | Media;
   updatedAt: string;
   createdAt: string;
 }
@@ -466,7 +481,10 @@ export interface ContentBlockSelect<T extends boolean = true> {
  */
 export interface ActionButtonSelect<T extends boolean = true> {
   button?: T;
+  goBack?: T;
   url?: T;
+  showIcon?: T;
+  icon?: T;
   id?: T;
   blockName?: T;
 }
@@ -518,12 +536,15 @@ export interface AnimalSelectionFormBlockSelect<T extends boolean = true> {
  * via the `definition` "challenges_select".
  */
 export interface ChallengesSelect<T extends boolean = true> {
+  solved?: T;
+  solvedAt?: T;
   title?: T;
   description?: T;
   latitude?: T;
   longitude?: T;
   correctAnimals?: T;
   hint?: T;
+  hintImage?: T;
   updatedAt?: T;
   createdAt?: T;
 }

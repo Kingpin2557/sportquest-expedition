@@ -1,4 +1,4 @@
-import { Block } from 'payload'
+import type { Block } from 'payload'
 
 export const ActionButton: Block = {
   slug: 'actionButton',
@@ -15,10 +15,41 @@ export const ActionButton: Block = {
       required: true,
     },
     {
+      name: 'goBack',
+      label: 'Go to previous page',
+      type: 'checkbox',
+      defaultValue: false,
+    },
+    {
       label: 'Button URL',
       name: 'url',
       type: 'text',
-      required: true,
+      admin: {
+        condition: (_data, siblingData) => siblingData?.goBack !== true,
+      },
+      validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+        if (siblingData?.goBack === true) return true
+        return (typeof value === 'string' && value.trim().length > 0) || 'Enter a button URL.'
+      },
+    },
+    {
+      name: 'showIcon',
+      label: 'Show icon before text',
+      type: 'checkbox',
+      defaultValue: false,
+    },
+    {
+      name: 'icon',
+      label: 'Button icon',
+      type: 'upload',
+      relationTo: 'media',
+      admin: {
+        condition: (_data, siblingData) => siblingData?.showIcon === true,
+      },
+      validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+        if (siblingData?.showIcon !== true) return true
+        return Boolean(value) || 'Upload a button icon.'
+      },
     },
   ],
 }

@@ -1,0 +1,40 @@
+.challenge {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.title {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: clamp(1.15rem, 4vw, 1.5rem);
+  line-height: 1.2;
+}
+
+.description {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 50ch;
+  padding-inline: 3px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.9rem, 2.8vw, 1rem);
+  line-height: 1.5;
+  scrollbar-gutter: stable;
+}
+
+.description:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
+.description p {
+  margin: 0 0 0.6em;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.description p:last-child {
+  margin-bottom: 0;
+}

@@ -62,6 +62,19 @@ Alternatively, you can use [Docker](https://www.docker.com) to spin up this temp
 
 That's it! The Docker instance will help you get up and running quickly while also standardizing the development environment across your teams.
 
+## Challenge hints and completion
+
+- In **Challenges → Answers & Hint**, configure the correct animals, hint text, and optional **Hint Image** upload. The uploaded image appears to the left of the earned hint in the Backpack.
+- The Backpack badge counts distinct hints earned in the current browser. Progress and image metadata are stored locally; submitting the same challenge again updates its hint without increasing the count. Existing saved hints refresh their images from the challenge configuration whenever Backpack opens, so newly uploaded or replaced images appear without resubmitting.
+- **Solved** and **Solved At** appear in the challenge list and read-only sidebar. They indicate that **any visitor has solved the challenge at least once**, not individual visitor progress. Each correct form submission is independently checked by `POST /api/challenges/:id/submit`, then sets **Solved** to true and **Solved At** to the current server date/time, including repeated correct submissions. Wrong answers and ordinary admin edits do not change either field.
+- Local hints remain available if the server cannot save completion. The form then displays a sync warning; submit again to retry.
+
+### Database update
+
+The additive migration `20261231_150000_challenge_hint_status` adds `solved`, `solved_at`, and the optional media relationship `hint_image_id`. Back up the database and review `npm run payload -- migrate:status` before running `npm run payload -- migrate` against a deployment with an established migration history. Do not reset the database. Development uses Payload's existing schema auto-push; review its prompts before accepting changes.
+
+The existing schema snapshot predates other collection/block changes. This migration intentionally includes only the new hint/status columns; it does not reconcile that older schema drift. Review and reconcile the complete schema history before deploying to a fresh database or generating another automatic migration.
+
 ## Questions
 
 If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).

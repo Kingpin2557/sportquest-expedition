@@ -6,6 +6,7 @@ export type EarnedHint = {
   challengeId: number
   title: string
   hint: string
+  image?: { url: string; alt: string }
 }
 
 const storageKey = 'sportquest-earned-hints-v1'
@@ -26,6 +27,22 @@ function isEarnedHint(value: unknown): value is EarnedHint {
   )
 }
 
+function normalizeHint(value: EarnedHint): EarnedHint {
+  const image = value.image
+  const validImage =
+    image &&
+    typeof image.url === 'string' &&
+    (/^\/(?!\/)/.test(image.url) || /^https?:\/\//i.test(image.url)) &&
+    typeof image.alt === 'string'
+
+  return {
+    challengeId: value.challengeId,
+    title: value.title,
+    hint: value.hint,
+    ...(validImage ? { image: { url: image.url, alt: image.alt } } : {}),
+  }
+}
+
 function parseHints(raw: string | null): EarnedHint[] {
   try {
     const values: unknown = JSON.parse(raw ?? '[]')
@@ -33,11 +50,7 @@ function parseHints(raw: string | null): EarnedHint[] {
     const hints = new Map<number, EarnedHint>()
     for (const value of values) {
       if (isEarnedHint(value)) {
-        hints.set(value.challengeId, {
-          challengeId: value.challengeId,
-          title: value.title,
-          hint: value.hint,
-        })
+        hints.set(value.challengeId, normalizeHint(value))
       }
     }
     return hints.size ? [...hints.values()] : emptyHints
@@ -85,15 +98,8 @@ function subscribe(listener: () => void) {
   }
 }
 
-export function addEarnedHint(value: EarnedHint): void {
-  if (typeof window === 'undefined' || !isEarnedHint(value)) return
-  const hints = new Map(getSnapshot().map((hint) => [hint.challengeId, hint]))
-  hints.set(value.challengeId, {
-    challengeId: value.challengeId,
-    title: value.title,
-    hint: value.hint,
-  })
-  snapshot = [...hints.values()]
+function saveHints(hints: EarnedHint[]): void {
+  snapshot = hints
   try {
     const raw = JSON.stringify(snapshot)
     window.localStorage.setItem(storageKey, raw)
@@ -102,6 +108,79 @@ export function addEarnedHint(value: EarnedHint): void {
     // Leave the last storage value cached so a failed write retains the memory snapshot.
   }
   notify()
+}
+
+export function addEarnedHint(value: EarnedHint): void {
+  if (typeof window === 'undefined' || !isEarnedHint(value)) return
+  const hints = new Map(getSnapshot().map((hint) => [hint.challengeId, hint]))
+  hints.set(value.challengeId, normalizeHint(value))
+  saveHints([...hints.values()])
+}
+
+export async function refreshEarnedHintImages(signal?: AbortSignal): Promise<void> {
+  if (typeof window === 'undefined') return
+  const ids = getSnapshot()
+    .map(({ challengeId }) => challengeId)
+    .filter((id) => Number.isSafeInteger(id) && id > 0)
+  if (ids.length === 0) return
+
+  const timeout = AbortSignal.timeout(10_000)
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const images = new Map<number, EarnedHint['image']>()
+  try {
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100)
+      const params = new URLSearchParams({
+        depth: '1',
+        limit: String(batch.length),
+        'where[id][in]': batch.join(','),
+        'select[hintImage]': 'true',
+      })
+      const response = await fetch(`/api/challenges?${params}`, {
+        cache: 'no-store',
+        signal: requestSignal,
+      })
+      if (!response.ok) return
+      const result: unknown = await response.json()
+      if (
+        !result ||
+        typeof result !== 'object' ||
+        !('docs' in result) ||
+        !Array.isArray(result.docs)
+      )
+        return
+      for (const doc of result.docs) {
+        if (!doc || typeof doc !== 'object' || !batch.includes(doc.id)) continue
+        if (doc.hintImage === null) {
+          images.set(doc.id, undefined)
+        } else if (
+          doc.hintImage &&
+          typeof doc.hintImage === 'object' &&
+          typeof doc.hintImage.url === 'string'
+        ) {
+          images.set(doc.id, {
+            url: doc.hintImage.url,
+            alt: typeof doc.hintImage.alt === 'string' ? doc.hintImage.alt : '',
+          })
+        }
+      }
+    }
+    if (requestSignal.aborted) return
+
+    // Reread progress so a delayed response cannot restore hints cleared while loading.
+    let changed = false
+    const hints = getSnapshot().map((hint) => {
+      if (!images.has(hint.challengeId)) return hint
+      const updated = normalizeHint({ ...hint, image: images.get(hint.challengeId) })
+      if (updated.image?.url === hint.image?.url && updated.image?.alt === hint.image?.alt)
+        return hint
+      changed = true
+      return updated
+    })
+    if (changed) saveHints(hints)
+  } catch {
+    // Keep cached hint images available offline and retry the next time Backpack opens.
+  }
 }
 
 export function useEarnedHints(): EarnedHint[] {

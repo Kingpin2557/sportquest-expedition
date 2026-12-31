@@ -42,7 +42,17 @@ describe('Challenge block', () => {
       'First Challenge',
       'Second Challenge',
     ])
-    expect(container.querySelector('section')?.className).toBe('challenge')
+    expect(container.querySelector('section')?.classList.contains('challenge')).toBe(true)
+    expect(container.querySelector('section')?.dataset.blockType).toBe('challenge')
+  })
+
+  it('keeps the description in a labelled keyboard-accessible region', () => {
+    const container = renderChallenge({ challenge: [challenges[0]] })
+    const description = container.querySelector<HTMLElement>('[role="region"]')
+
+    expect(description?.getAttribute('aria-label')).toBe('Beschrijving: First Challenge')
+    expect(description?.tabIndex).toBe(0)
+    expect(description?.querySelector('.payload-richtext')).not.toBeNull()
   })
 
   it('skips unpopulated relationship IDs', () => {

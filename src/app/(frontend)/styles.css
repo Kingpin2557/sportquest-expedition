@@ -1,6 +1,7 @@
 :root {
   --accent-color: hsl(52, 96%, 45%);
   --primary-color: hsl(148, 74%, 35%);
+  --success-color: hsl(148, 74%, 25%);
   --marker-challenge-fill: #ff0000;
   --marker-outline: #000000;
   --marker-shadow: rgb(0 0 0 / 35%);
@@ -9,9 +10,11 @@
   --marker-face-base: #f1ad25;
 
   --text-black-color: hsl(0, 0%, 4%);
-  --background-color: hsl(88, 52%, 95%);
+  --background-color: hsl(215, 20%, 92%);
 
   --font-mono: 'Inter', monospace;
+  --paragraph-font-size: 16px;
+  --paragraph-line-height: 1.4;
 }
 
 * {
@@ -42,6 +45,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100dvh;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: 18px;
   line-height: 32px;
@@ -75,8 +79,8 @@ h2 {
 
 p {
   margin: 18px 0;
-  font-size: 26px;
-  line-height: 1.4;
+  font-size: var(--paragraph-font-size);
+  line-height: var(--paragraph-line-height);
 }
 
 small {
@@ -154,6 +158,25 @@ main.frontend-grid:has(> .block--full-bleed:only-child) {
   grid-template-rows: minmax(0, 1fr);
   align-content: stretch;
   overflow: hidden;
+}
+
+main.frontend-grid:has(> [data-block-type='animal-selection-form']) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+main.frontend-grid:has(> [data-block-type='animal-selection-form'])
+  > [data-block-type='challenge'] {
+  flex: 1 1 8rem;
+  min-height: clamp(3rem, 10dvh, 6rem);
+}
+
+main.frontend-grid:has(> [data-block-type='animal-selection-form']) > .frontend-grid__title {
+  flex: 0 0 auto;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
 }
 
 .frontend-grid__title {

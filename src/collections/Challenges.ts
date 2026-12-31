@@ -1,12 +1,42 @@
 import type { CollectionConfig } from 'payload'
 import { relationship } from 'payload/shared'
+import { submitChallenge } from '../endpoints/submitChallenge'
 
 export const Challenges: CollectionConfig = {
   slug: 'challenges',
   admin: {
     useAsTitle: 'title',
+    defaultColumns: ['title', 'solved', 'solvedAt', 'updatedAt'],
   },
+  endpoints: [
+    {
+      path: '/:id/submit',
+      method: 'post',
+      handler: submitChallenge,
+    },
+  ],
   fields: [
+    {
+      name: 'solved',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Solved at least once by any visitor. This status is global, not per visitor.',
+      },
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'solvedAt',
+      type: 'date',
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'When a visitor last submitted a correct answer (global timestamp).',
+      },
+      access: { create: () => false, update: () => false },
+    },
     {
       type: 'tabs',
       tabs: [
@@ -92,6 +122,15 @@ export const Challenges: CollectionConfig = {
                   return 'Add a hint when correct animals are selected.'
                 }
                 return true
+              },
+            },
+            {
+              name: 'hintImage',
+              type: 'upload',
+              relationTo: 'media',
+              filterOptions: { mimeType: { contains: 'image/' } },
+              admin: {
+                description: 'Optional image displayed beside the earned hint in Backpack.',
               },
             },
           ],
