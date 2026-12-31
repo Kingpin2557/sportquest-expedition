@@ -11,8 +11,8 @@
   overflow: visible;
   border: 2px solid var(--accent-color);
   border-radius: 50%;
-  background: #a6d9ba;
-  box-shadow: 0 3px 12px rgb(0 0 0 / 20%);
+  background: color-mix(in srgb, var(--primary-color) 25%, var(--background-color));
+  box-shadow: 0 3px 12px var(--marker-shadow);
   cursor: pointer;
 }
 
@@ -25,11 +25,11 @@
   min-width: 1.5rem;
   height: 1.5rem;
   padding: 0 0.35rem;
-  border: 2px solid #fff;
+  border: 2px solid var(--background-color);
   border-radius: 999px;
-  background: #a52424;
-  color: #fff;
-  box-shadow: 0 2px 5px rgb(0 0 0 / 20%);
+  background: var(--accent-color);
+  color: var(--text-black-color);
+  box-shadow: 0 2px 5px var(--marker-shadow);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
@@ -53,7 +53,8 @@
 }
 
 .trigger:focus-visible,
-.close:focus-visible {
+.close:focus-visible,
+.retry:focus-visible {
   outline: 3px solid var(--primary-color);
   outline-offset: 4px;
 }
@@ -70,11 +71,11 @@
   border-radius: 20px;
   background: var(--background-color);
   color: var(--text-black-color);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+  box-shadow: 0 12px 40px var(--marker-shadow);
 }
 
 .modal::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: color-mix(in srgb, var(--marker-outline) 50%, transparent);
 }
 
 .panel {
@@ -110,11 +111,27 @@
 }
 
 .close:hover {
-  background: rgb(0 0 0 / 7%);
+  background: color-mix(in srgb, var(--text-black-color) 7%, transparent);
 }
 
 .content {
   min-height: 6rem;
+}
+
+.retry {
+  min-height: 44px;
+  margin-block: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--success-color);
+  border-radius: 20px;
+  background: var(--success-color);
+  color: var(--background-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.retry:disabled {
+  cursor: wait;
 }
 
 .hints {
@@ -133,8 +150,8 @@
   padding: clamp(0.75rem, 3vw, 1rem);
   border: 1px solid var(--primary-color);
   border-radius: 20px;
-  background: #f1f8f3;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
+  background: color-mix(in srgb, var(--primary-color) 5%, var(--background-color));
+  box-shadow: 0 2px 6px var(--marker-shadow);
   overflow-wrap: anywhere;
 }
 

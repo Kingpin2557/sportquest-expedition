@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnimalSelectionForm } from '../../src/blocks/AnimalSelectionForm/Component'
 import { Backpack } from '../../src/blocks/Backpack/Component'
 import type { Animal, AnimalSelectionFormBlock, Challenge, Media } from '../../src/payload-types'
+import {
+  refreshEarnedHints,
+  useEarnedHints,
+  type EarnedHint,
+} from '../../src/utilities/earnedHints'
 
 vi.mock('next/image', () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => createElement('img', props),
 }))
 
-const storageKey = 'sportquest-earned-hints-v1'
 const timestamps = {
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -30,14 +34,7 @@ const challenge: Challenge = {
   id: 101,
   title: 'De grote boom',
   description: {
-    root: {
-      type: 'root',
-      children: [],
-      direction: null,
-      format: '',
-      indent: 0,
-      version: 1,
-    },
+    root: { type: 'root', children: [], direction: null, format: '', indent: 0, version: 1 },
   },
   correctAnimals: [animals[0].id, animals[2].id],
   hint: '  Zoek bij de grote boom.\n  Kijk onder de takken.  ',
@@ -61,18 +58,19 @@ const block: AnimalSelectionFormBlock = {
   successMessage: 'Alle vriendjes gevonden!',
   errorMessage: 'Deze dieren zijn niet de juiste vriendjes.',
 }
-const expectedHint = {
+const expectedHint: EarnedHint = {
   challengeId: challenge.id,
   title: challenge.title,
   hint: challenge.hint!.trim(),
   image: { url: '/media/tree.png', alt: 'Een grote boom' },
+  solvedAt: '2026-01-02T12:00:00.000Z',
 }
-const expectedSecondHint = {
+const expectedSecondHint: EarnedHint = {
   challengeId: secondChallenge.id,
   title: secondChallenge.title,
   hint: secondChallenge.hint!.trim(),
+  solvedAt: null,
 }
-
 const showModal = vi.fn(function (this: HTMLDialogElement) {
   this.setAttribute('open', '')
 })
@@ -84,9 +82,33 @@ const close = vi.fn(function (this: HTMLDialogElement) {
 let container: HTMLDivElement
 let root: Root | undefined
 let previousOverflow: string
+let serverHints: EarnedHint[]
+let postFailure: 'http' | 'network' | null
+let getFailure: boolean
+let getGate: Promise<void> | undefined
+let postGate: Promise<void> | undefined
+let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
+let storageSpies: ReturnType<typeof vi.spyOn>[]
 
-function renderPage(activeChallenge: Challenge | null = challenge) {
-  act(() => {
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+function HintsObserver() {
+  const hints = useEarnedHints()
+  return createElement('output', { 'data-earned-hints': true }, JSON.stringify(hints))
+}
+async function renderPage(activeChallenge: Challenge | null = challenge) {
+  await act(async () => {
     root!.render(
       createElement(
         Fragment,
@@ -98,179 +120,359 @@ function renderPage(activeChallenge: Challenge | null = challenge) {
             challenge: activeChallenge,
           }),
         createElement(Backpack, { key: 'backpack', blockType: 'backpack', image }),
+        createElement(HintsObserver),
       ),
     )
   })
-  const dialog = getDialog()
   // jsdom does not implement the native dialog lifecycle.
-  Object.defineProperties(dialog, {
+  Object.defineProperties(getDialog(), {
     showModal: { configurable: true, value: showModal },
     close: { configurable: true, value: close },
   })
 }
-
 function getDialog() {
   return document.body.querySelector('dialog')!
 }
-
-function openBackpack() {
-  click(document.body.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!)
+function getTrigger() {
+  return document.body.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!
 }
-
-function click(element: HTMLElement) {
-  act(() => element.click())
+async function click(element: HTMLElement) {
+  await act(async () => element.click())
 }
-
-function selectAnimal(form: HTMLFormElement, id: number) {
-  click(form.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${id}"]`)!)
+async function openBackpack() {
+  await click(getTrigger())
 }
-
-function submit(form: HTMLFormElement) {
+async function selectAnimal(form: HTMLFormElement, id: number) {
+  await click(form.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${id}"]`)!)
+}
+async function submit(form: HTMLFormElement) {
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
   expect(button.disabled).toBe(false)
-  click(button)
+  await click(button)
 }
-
-function clearProgress() {
-  act(() => {
-    window.localStorage.clear()
-    window.dispatchEvent(
-      new StorageEvent('storage', { key: null, storageArea: window.localStorage }),
-    )
+async function selectCorrect(form: HTMLFormElement, ids = [animals[0].id, animals[2].id]) {
+  for (const id of ids) await selectAnimal(form, id)
+}
+async function poll() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000)
   })
 }
-
-beforeEach(() => {
-  vi.clearAllMocks()
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({ ok: true, json: async () => ({ correct: true }) }),
+function getRequests() {
+  return fetchMock.mock.calls.filter(([url]) => String(url) === '/api/challenges/backpack')
+}
+function postRequests() {
+  return fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')
+}
+function observedHints(): EarnedHint[] {
+  return JSON.parse(container.querySelector('[data-earned-hints]')!.textContent!)
+}
+function expectHints(hints: EarnedHint[]) {
+  expect(observedHints()).toEqual(hints)
+  expect(Array.from(getDialog().querySelectorAll('li h3'), (node) => node.textContent)).toEqual(
+    hints.map(({ title }) => title),
   )
-  clearProgress()
+  const count = document.getElementById(getTrigger().getAttribute('aria-describedby')!)!
+  expect(count.textContent).toBe(
+    hints.length === 1 ? '1 verdiende hint' : `${hints.length} verdiende hints`,
+  )
+  expect(getTrigger().querySelector('span[aria-hidden="true"]')?.textContent ?? null).toBe(
+    hints.length ? String(hints.length) : null,
+  )
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  storageSpies = [
+    vi.spyOn(Storage.prototype, 'getItem'),
+    vi.spyOn(Storage.prototype, 'setItem'),
+    vi.spyOn(Storage.prototype, 'removeItem'),
+    vi.spyOn(Storage.prototype, 'clear'),
+  ]
   previousOverflow = document.body.style.overflow
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
+  serverHints = []
+  postFailure = null
+  getFailure = false
+  getGate = undefined
+  postGate = undefined
+  fetchMock = vi.fn<typeof fetch>(async (input, options) => {
+    const url = String(input)
+    if (url === '/api/challenges/backpack' && (!options?.method || options.method === 'GET')) {
+      if (getGate) await getGate
+      return getFailure
+        ? json({ error: 'Backpack unavailable' }, 503)
+        : json({ hints: serverHints })
+    }
+    const submittedChallenge = [challenge, secondChallenge].find(
+      ({ id }) => url === `/api/challenges/${id}/submit`,
+    )
+    if (submittedChallenge && options?.method === 'POST') {
+      if (postGate) await postGate
+      if (postFailure === 'network') throw new TypeError('Failed to fetch')
+      if (postFailure === 'http') return json({ error: 'Saving failed' }, 500)
+      const { animalIds } = JSON.parse(String(options.body)) as { animalIds: number[] }
+      const correctIds = submittedChallenge.correctAnimals!.map((animal) =>
+        typeof animal === 'number' ? animal : animal.id,
+      )
+      const correct =
+        animalIds.length === correctIds.length &&
+        new Set(animalIds).size === correctIds.length &&
+        animalIds.every((id) => correctIds.includes(id))
+      if (correct) {
+        const hint = submittedChallenge.id === challenge.id ? expectedHint : expectedSecondHint
+        serverHints = [
+          ...serverHints.filter(({ challengeId }) => challengeId !== hint.challengeId),
+          hint,
+        ]
+      }
+      return json({ correct })
+    }
+    throw new Error(`Unexpected request: ${options?.method ?? 'GET'} ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  // Reset the module-level snapshot through its public server refresh, not a test-only API.
+  await refreshEarnedHints()
+  fetchMock.mockClear()
 })
-
 afterEach(() => {
-  // Resync the real store while Backpack is still subscribed, before releasing the root.
-  clearProgress()
   act(() => root?.unmount())
   root = undefined
   container.remove()
   document.body.style.overflow = previousOverflow
+  const storageCalls = storageSpies.map((spy) => spy.mock.calls.length)
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  expect(storageCalls).toEqual([0, 0, 0, 0])
 })
 
-describe('challenge hints integration', () => {
-  it('awards only an exact correct answer, updates the mounted Backpack, and persists without duplicates', () => {
-    renderPage()
-    openBackpack()
+describe('server-authoritative challenge hints integration', () => {
+  it('rejects an incorrect selection, then refreshes the mounted Backpack after a saved exact answer', async () => {
+    await renderPage()
+    await openBackpack()
     const dialog = getDialog()
     const form = container.querySelector('form')!
-
-    expect(dialog.open).toBe(true)
-    expect(dialog.querySelector('h2')?.textContent).toBe('De verdiende hints')
-    expect(dialog.querySelector('ul')).toBeNull()
-    expect(window.localStorage.getItem(storageKey)).toBeNull()
-
-    selectAnimal(form, animals[0].id)
-    selectAnimal(form, animals[1].id)
-    expect(form.querySelectorAll('input:checked')).toHaveLength(2)
-    submit(form)
-
+    expectHints([])
+    expect(dialog.textContent).toContain('Er zijn nog geen hints verdiend.')
+    await selectAnimal(form, animals[0].id)
+    await selectAnimal(form, animals[1].id)
+    await submit(form)
     expect(form.querySelector('h2[data-result="error"]')?.textContent).toBe(block.errorMessage)
-    expect(window.localStorage.getItem(storageKey)).toBeNull()
-    expect(dialog.querySelectorAll('li')).toHaveLength(0)
-    expect(dialog.querySelector('ul')).toBeNull()
+    expect(postRequests()).toHaveLength(0)
+    expectHints([])
 
-    selectAnimal(form, animals[1].id)
-    selectAnimal(form, animals[2].id)
-    expect(window.localStorage.getItem(storageKey)).toBeNull()
-    submit(form)
-
+    await selectAnimal(form, animals[1].id)
+    await selectAnimal(form, animals[2].id)
+    await submit(form)
     expect(form.querySelector('h2[data-result="success"]')?.textContent).toBe(block.successMessage)
     expect(getDialog()).toBe(dialog)
     expect(dialog.open).toBe(true)
     expect(showModal).toHaveBeenCalledOnce()
-    expect(dialog.querySelectorAll('ul > li')).toHaveLength(1)
-    expect(dialog.querySelector('li h3')?.textContent).toBe(challenge.title)
+    expectHints([expectedHint])
     expect(dialog.querySelector('li p')?.textContent).toBe(expectedHint.hint)
-    expect(dialog.querySelector('li img')?.getAttribute('src')).toBe(expectedHint.image.url)
-    expect(dialog.querySelector('li img')?.getAttribute('alt')).toBe(expectedHint.image.alt)
-    const trigger = document.body.querySelector('button[aria-haspopup="dialog"]')!
-    expect(trigger.querySelector('span[aria-hidden="true"]')?.textContent).toBe('1')
-    expect(fetch).toHaveBeenCalledWith(
+    expect(dialog.querySelector('li img')?.getAttribute('src')).toBe(expectedHint.image!.url)
+    expect(dialog.querySelector('li img')?.getAttribute('alt')).toBe(expectedHint.image!.alt)
+    expect(fetchMock).toHaveBeenCalledWith(
       `/api/challenges/${challenge.id}/submit`,
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ animalIds: [animals[0].id, animals[2].id] }),
       }),
     )
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([expectedHint])
-
-    submit(form)
-    expect(dialog.querySelectorAll('ul > li')).toHaveLength(1)
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([expectedHint])
-
-    act(() => root!.unmount())
-    root = undefined
-    expect(document.body.querySelector('dialog')).toBeNull()
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([expectedHint])
-
-    const readStorage = vi.spyOn(Storage.prototype, 'getItem')
-    root = createRoot(container)
-    renderPage(null)
-    openBackpack()
-
-    expect(readStorage).toHaveBeenCalledWith(storageKey)
-    expect(container.querySelector('form')).toBeNull()
-    expect(getDialog()).not.toBe(dialog)
-    expect(getDialog().querySelectorAll('ul > li')).toHaveLength(1)
-    expect(getDialog().querySelector('li h3')?.textContent).toBe(challenge.title)
-    expect(getDialog().querySelector('li p')?.textContent).toBe(expectedHint.hint)
-    expect(getDialog().querySelector('li img')?.getAttribute('src')).toBe(expectedHint.image.url)
+    await submit(form)
+    expect(postRequests()).toHaveLength(2)
+    expectHints([expectedHint])
   })
 
-  it('keeps hints from two challenges separate in the same mounted Backpack', () => {
-    renderPage()
-    openBackpack()
+  it('waits for POST and the authoritative GET before showing success, without an optimistic hint', async () => {
+    await renderPage()
+    await openBackpack()
+    const form = container.querySelector('form')!
+    await selectCorrect(form)
+    const saved = deferred()
+    const refreshed = deferred()
+    postGate = saved.promise
+    getGate = refreshed.promise
+    const initialGets = getRequests().length
+    await submit(form)
+    expect(form.getAttribute('aria-busy')).toBe('true')
+    expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+    expect(form.querySelector('[data-result="success"]')).toBeNull()
+    expectHints([])
+    expect(getRequests()).toHaveLength(initialGets)
+    await act(async () => saved.resolve())
+    expect(serverHints).toEqual([expectedHint])
+    expect(getRequests()).toHaveLength(initialGets + 1)
+    expect(form.querySelector('[data-result="success"]')).toBeNull()
+    expect(form.getAttribute('aria-busy')).toBe('true')
+    expect(observedHints()).toEqual([])
+    const authoritativeHint = {
+      ...expectedHint,
+      title: 'De actuele titel van de server',
+      hint: 'Deze aanwijzing staat niet in het formulier.',
+    }
+    serverHints = [authoritativeHint]
+    await act(async () => refreshed.resolve())
+    expect(form.getAttribute('aria-busy')).toBe('false')
+    expect(form.querySelector('h2[data-result="success"]')?.textContent).toBe(block.successMessage)
+    expectHints([authoritativeHint])
+    expect(getDialog().querySelector('li p')?.textContent).toBe(authoritativeHint.hint)
+  })
+
+  it.each(['http', 'network'] as const)(
+    'does not award a local hint on %s POST failure and supports resubmission',
+    async (failure) => {
+      await renderPage()
+      await openBackpack()
+      const form = container.querySelector('form')!
+      await selectCorrect(form)
+      postFailure = failure
+      const initialGets = getRequests().length
+      await submit(form)
+      expect(form.querySelector('[data-result="success"]')).toBeNull()
+      expect(form.textContent).toContain(
+        'Je antwoord kon niet met je rugzak worden gesynchroniseerd.',
+      )
+      expect(form.getAttribute('aria-busy')).toBe('false')
+      expect(getRequests()).toHaveLength(initialGets)
+      expect(serverHints).toEqual([])
+      expectHints([])
+      postFailure = null
+      await submit(form)
+      expect(form.querySelector('h2[data-result="success"]')?.textContent).toBe(
+        block.successMessage,
+      )
+      expectHints([expectedHint])
+    },
+  )
+
+  it('keeps two challenges separate while the same modal remains open', async () => {
+    await renderPage()
+    await openBackpack()
     const dialog = getDialog()
     const firstForm = container.querySelector('form')!
-    selectAnimal(firstForm, animals[2].id)
-    selectAnimal(firstForm, animals[0].id)
-    submit(firstForm)
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([expectedHint])
-
-    renderPage(secondChallenge)
+    await selectCorrect(firstForm)
+    await submit(firstForm)
+    await renderPage(secondChallenge)
     const secondForm = container.querySelector('form')!
     expect(secondForm).not.toBe(firstForm)
-    expect(getDialog()).toBe(dialog)
     expect(secondForm.querySelectorAll('input:checked')).toHaveLength(0)
-    selectAnimal(secondForm, animals[3].id)
-    selectAnimal(secondForm, animals[1].id)
-    submit(secondForm)
-    submit(secondForm)
-
-    expect(secondForm.querySelector('h2[data-result="success"]')?.textContent).toBe(
-      block.successMessage,
-    )
+    await selectCorrect(secondForm, [animals[1].id, animals[3].id])
+    await submit(secondForm)
+    await submit(secondForm)
     expect(getDialog()).toBe(dialog)
     expect(dialog.open).toBe(true)
-    expect(dialog.querySelectorAll('ul > li')).toHaveLength(2)
-    expect(Array.from(dialog.querySelectorAll('li h3'), (heading) => heading.textContent)).toEqual([
-      challenge.title,
-      secondChallenge.title,
+    expectHints([expectedHint, expectedSecondHint])
+    expect(Array.from(dialog.querySelectorAll('li p'), (node) => node.textContent)).toEqual([
+      expectedHint.hint,
+      expectedSecondHint.hint,
     ])
-    expect(
-      Array.from(dialog.querySelectorAll('li p'), (paragraph) => paragraph.textContent),
-    ).toEqual([expectedHint.hint, expectedSecondHint.hint])
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([
-      expectedHint,
-      expectedSecondHint,
-    ])
+    expect(dialog.querySelectorAll('li')[1].querySelector('img')).toBeNull()
+  })
+
+  it('polls one shared store every 5 seconds and replaces admin-added, edited, removed and reset progress', async () => {
+    await renderPage(null)
+    await openBackpack()
+    const dialog = getDialog()
+    const initialGets = getRequests().length
+    serverHints = [expectedHint, expectedSecondHint]
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_999)
+    })
+    expect(getRequests()).toHaveLength(initialGets)
+    expectHints([])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(getRequests()).toHaveLength(initialGets + 1)
+    expectHints(serverHints)
+    const edited = {
+      ...expectedHint,
+      title: 'De bijgewerkte boom',
+      hint: 'De beheerder heeft de aanwijzing aangepast.',
+      image: { url: '/media/new-tree.png', alt: 'Een nieuwe boom' },
+    }
+    serverHints = [edited]
+    await poll()
+    expectHints([edited])
+    expect(dialog.querySelector('li p')?.textContent).toBe(edited.hint)
+    expect(dialog.querySelector('li img')?.getAttribute('src')).toBe(edited.image.url)
+    serverHints = []
+    await poll()
+    expectHints([])
+    expect(dialog.textContent).toContain('Er zijn nog geen hints verdiend.')
+    expect(getDialog()).toBe(dialog)
+    expect(dialog.open).toBe(true)
+    expect(postRequests()).toHaveLength(0)
+    expect(getRequests()).toHaveLength(initialGets + 3)
+  })
+
+  it('refreshes closed backpacks on opening and remounting rather than restoring stale progress', async () => {
+    await renderPage(null)
+    serverHints = [expectedHint]
+    await openBackpack()
+    expectHints([expectedHint])
+    await click(getDialog().querySelector<HTMLButtonElement>('button')!)
+    serverHints = [expectedSecondHint]
+    await openBackpack()
+    expectHints([expectedSecondHint])
+    act(() => root!.unmount())
+    root = undefined
+    serverHints = []
+    root = createRoot(container)
+    await renderPage(null)
+    await openBackpack()
+    expectHints([])
+    expect(getDialog().textContent).toContain('Er zijn nog geen hints verdiend.')
+  })
+
+  it('does not poll while hidden and stops polling after the final subscriber unmounts', async () => {
+    await renderPage(null)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    visibility.mockReturnValue('hidden')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    const hiddenGets = getRequests().length
+    serverHints = [expectedHint]
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(getRequests()).toHaveLength(hiddenGets)
+    visibility.mockReturnValue('visible')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    await poll()
+    expect(observedHints()).toEqual([expectedHint])
+    act(() => root!.unmount())
+    root = undefined
+    const unmountedGets = getRequests().length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(getRequests()).toHaveLength(unmountedGets)
+  })
+
+  it('shows an authoritative GET failure and recovers through the retry button', async () => {
+    await renderPage(null)
+    getFailure = true
+    await openBackpack()
+    const dialog = getDialog()
+    const retry = Array.from(dialog.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Opnieuw proberen',
+    )!
+    expect(retry).toBeDefined()
+    getFailure = false
+    serverHints = [expectedSecondHint]
+    const failedGets = getRequests().length
+    await click(retry)
+    expect(getRequests()).toHaveLength(failedGets + 1)
+    expectHints([expectedSecondHint])
+    expect(getDialog()).toBe(dialog)
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).not.toContain('Opnieuw proberen')
   })
 })

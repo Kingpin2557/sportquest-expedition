@@ -7,182 +7,155 @@ export type EarnedHint = {
   title: string
   hint: string
   image?: { url: string; alt: string }
+  solvedAt?: string | null
 }
 
-const storageKey = 'sportquest-earned-hints-v1'
-const emptyHints: EarnedHint[] = []
+type BackpackState = {
+  hints: EarnedHint[]
+  loading: boolean
+  error: string | null
+}
+
+type Request = { controller: AbortController; promise: Promise<void> }
+
+const initialState: BackpackState = { hints: [], loading: true, error: null }
 const listeners = new Set<() => void>()
-let snapshot = emptyHints
-let cachedStorage: string | null | undefined
+let snapshot = initialState
+let request: Request | undefined
+let queuedRefresh: Promise<void> | undefined
+let poll: ReturnType<typeof setInterval> | undefined
 
-function isEarnedHint(value: unknown): value is EarnedHint {
-  if (typeof value !== 'object' || value === null) return false
-  const hint = value as Partial<EarnedHint>
-  return (
-    typeof hint.challengeId === 'number' &&
-    Number.isFinite(hint.challengeId) &&
-    typeof hint.title === 'string' &&
-    typeof hint.hint === 'string' &&
-    hint.hint.trim().length > 0
-  )
-}
-
-function normalizeHint(value: EarnedHint): EarnedHint {
-  const image = value.image
-  const validImage =
-    image &&
-    typeof image.url === 'string' &&
-    (/^\/(?!\/)/.test(image.url) || /^https?:\/\//i.test(image.url)) &&
-    typeof image.alt === 'string'
-
-  return {
-    challengeId: value.challengeId,
-    title: value.title,
-    hint: value.hint,
-    ...(validImage ? { image: { url: image.url, alt: image.alt } } : {}),
-  }
-}
-
-function parseHints(raw: string | null): EarnedHint[] {
-  try {
-    const values: unknown = JSON.parse(raw ?? '[]')
-    if (!Array.isArray(values)) return emptyHints
-    const hints = new Map<number, EarnedHint>()
-    for (const value of values) {
-      if (isEarnedHint(value)) {
-        hints.set(value.challengeId, normalizeHint(value))
-      }
-    }
-    return hints.size ? [...hints.values()] : emptyHints
-  } catch {
-    return emptyHints
-  }
-}
-
-function getSnapshot(): EarnedHint[] {
-  if (typeof window === 'undefined') return emptyHints
-  try {
-    const raw = window.localStorage.getItem(storageKey)
-    if (raw !== cachedStorage) {
-      cachedStorage = raw
-      snapshot = parseHints(raw)
-    }
-  } catch {
-    // Keep browser progress usable in memory when storage is unavailable.
-  }
-  return snapshot
-}
-
-const getServerSnapshot = () => emptyHints
-
-function notify() {
+function publish(update: Partial<BackpackState>) {
+  snapshot = { ...snapshot, ...update }
   listeners.forEach((listener) => listener())
 }
 
-function onStorage(event: StorageEvent) {
-  if (event.key !== storageKey && event.key !== null) return
-  try {
-    if (event.storageArea && event.storageArea !== window.localStorage) return
-  } catch {
-    return
+function parseHints(result: unknown): EarnedHint[] {
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('hints' in result) ||
+    !Array.isArray(result.hints)
+  ) {
+    throw new Error('Invalid Backpack response.')
   }
-  notify()
+
+  const hints = new Map<number, EarnedHint>()
+  for (const value of result.hints) {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !Number.isSafeInteger(value.challengeId) ||
+      value.challengeId <= 0 ||
+      typeof value.title !== 'string' ||
+      typeof value.hint !== 'string'
+    ) {
+      throw new Error('Invalid Backpack challenge.')
+    }
+    const image = value.image
+    const validImage =
+      image &&
+      typeof image.url === 'string' &&
+      (/^\/(?!\/)/.test(image.url) || /^https?:\/\//i.test(image.url)) &&
+      typeof image.alt === 'string'
+    hints.set(value.challengeId, {
+      challengeId: value.challengeId,
+      title: value.title,
+      hint: value.hint,
+      ...(validImage ? { image: { url: image.url, alt: image.alt } } : {}),
+      ...(value.solvedAt === null || typeof value.solvedAt === 'string'
+        ? { solvedAt: value.solvedAt }
+        : {}),
+    })
+  }
+  return [...hints.values()]
+}
+
+function load(): Promise<void> {
+  if (request) return request.promise
+  const controller = new AbortController()
+  const current: Request = { controller, promise: Promise.resolve() }
+  request = current
+  publish({ loading: true })
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, 10_000)
+
+  current.promise = (async () => {
+    try {
+      const response = await fetch('/api/challenges/backpack', {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new Error('Backpack request failed.')
+      const hints = parseHints(await response.json())
+      if (controller.signal.aborted) throw new Error('Backpack request cancelled.')
+      publish({ hints, loading: false, error: null })
+    } catch {
+      const message =
+        'De rugzak kon niet worden bijgewerkt. De getoonde inhoud is mogelijk verouderd.'
+      if (request === current && (!controller.signal.aborted || timedOut)) {
+        publish({ loading: false, error: message })
+      }
+      throw new Error(message)
+    } finally {
+      clearTimeout(timeout)
+      if (request === current) request = undefined
+    }
+  })()
+  return current.promise
+}
+
+// An explicit refresh must read after an earlier in-flight GET, especially after a saved answer.
+export function refreshEarnedHints(): Promise<void> {
+  if (queuedRefresh) return queuedRefresh
+  if (!request) return load()
+  queuedRefresh = request.promise
+    .catch(() => {})
+    .then(() => {
+      queuedRefresh = undefined
+      return load()
+    })
+  return queuedRefresh
+}
+
+function refreshInBackground() {
+  if (document.visibilityState === 'hidden' || request || queuedRefresh) return
+  void load().catch(() => {})
 }
 
 function subscribe(listener: () => void) {
-  if (listeners.size === 0) window.addEventListener('storage', onStorage)
   listeners.add(listener)
+  if (listeners.size === 1) {
+    document.addEventListener('visibilitychange', refreshInBackground)
+    window.addEventListener('focus', refreshInBackground)
+    window.addEventListener('online', refreshInBackground)
+    poll = setInterval(refreshInBackground, 5_000)
+    refreshInBackground()
+  }
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0) window.removeEventListener('storage', onStorage)
+    if (listeners.size !== 0) return
+    document.removeEventListener('visibilitychange', refreshInBackground)
+    window.removeEventListener('focus', refreshInBackground)
+    window.removeEventListener('online', refreshInBackground)
+    clearInterval(poll)
+    poll = undefined
+    const previous = request
+    request = undefined
+    previous?.controller.abort()
   }
 }
 
-function saveHints(hints: EarnedHint[]): void {
-  snapshot = hints
-  try {
-    const raw = JSON.stringify(snapshot)
-    window.localStorage.setItem(storageKey, raw)
-    cachedStorage = raw
-  } catch {
-    // Leave the last storage value cached so a failed write retains the memory snapshot.
-  }
-  notify()
-}
+const getSnapshot = () => snapshot
+const getServerSnapshot = () => initialState
 
-export function addEarnedHint(value: EarnedHint): void {
-  if (typeof window === 'undefined' || !isEarnedHint(value)) return
-  const hints = new Map(getSnapshot().map((hint) => [hint.challengeId, hint]))
-  hints.set(value.challengeId, normalizeHint(value))
-  saveHints([...hints.values()])
-}
-
-export async function refreshEarnedHintImages(signal?: AbortSignal): Promise<void> {
-  if (typeof window === 'undefined') return
-  const ids = getSnapshot()
-    .map(({ challengeId }) => challengeId)
-    .filter((id) => Number.isSafeInteger(id) && id > 0)
-  if (ids.length === 0) return
-
-  const timeout = AbortSignal.timeout(10_000)
-  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-  const images = new Map<number, EarnedHint['image']>()
-  try {
-    for (let offset = 0; offset < ids.length; offset += 100) {
-      const batch = ids.slice(offset, offset + 100)
-      const params = new URLSearchParams({
-        depth: '1',
-        limit: String(batch.length),
-        'where[id][in]': batch.join(','),
-        'select[hintImage]': 'true',
-      })
-      const response = await fetch(`/api/challenges?${params}`, {
-        cache: 'no-store',
-        signal: requestSignal,
-      })
-      if (!response.ok) return
-      const result: unknown = await response.json()
-      if (
-        !result ||
-        typeof result !== 'object' ||
-        !('docs' in result) ||
-        !Array.isArray(result.docs)
-      )
-        return
-      for (const doc of result.docs) {
-        if (!doc || typeof doc !== 'object' || !batch.includes(doc.id)) continue
-        if (doc.hintImage === null) {
-          images.set(doc.id, undefined)
-        } else if (
-          doc.hintImage &&
-          typeof doc.hintImage === 'object' &&
-          typeof doc.hintImage.url === 'string'
-        ) {
-          images.set(doc.id, {
-            url: doc.hintImage.url,
-            alt: typeof doc.hintImage.alt === 'string' ? doc.hintImage.alt : '',
-          })
-        }
-      }
-    }
-    if (requestSignal.aborted) return
-
-    // Reread progress so a delayed response cannot restore hints cleared while loading.
-    let changed = false
-    const hints = getSnapshot().map((hint) => {
-      if (!images.has(hint.challengeId)) return hint
-      const updated = normalizeHint({ ...hint, image: images.get(hint.challengeId) })
-      if (updated.image?.url === hint.image?.url && updated.image?.alt === hint.image?.alt)
-        return hint
-      changed = true
-      return updated
-    })
-    if (changed) saveHints(hints)
-  } catch {
-    // Keep cached hint images available offline and retry the next time Backpack opens.
-  }
+export function useBackpack(): BackpackState {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
 export function useEarnedHints(): EarnedHint[] {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return useBackpack().hints
 }

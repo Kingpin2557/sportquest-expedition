@@ -223,6 +223,10 @@ export interface ActionButton {
 export interface MapBlock {
   selectedChallenges?: (number | Challenge)[] | null;
   startMarkerImage: number | Media;
+  /**
+   * Image inside the green marker showing this device’s live location. Visitors tap the location button and grant permission to start tracking. GPS can work without Wi-Fi; map tiles still require an internet connection unless cached.
+   */
+  locationMarkerImage?: (number | null) | Media;
   challengeMarkerImage: number | Media;
   id?: string | null;
   blockName?: string | null;
@@ -234,6 +238,10 @@ export interface MapBlock {
  */
 export interface Challenge {
   id: number;
+  /**
+   * The current shared route target: De volgorde → De Afstand → De bestemming. Updates automatically from solved status.
+   */
+  active?: boolean | null;
   /**
    * Solved at least once by any visitor. This status is global, not per visitor.
    */
@@ -301,6 +309,9 @@ export interface ChallengeBlock {
  * via the `definition` "BackpackBlock".
  */
 export interface BackpackBlock {
+  /**
+   * Backpack membership is shared and comes from Challenges with Solved checked, not from this image or a separate list. Edit Solved and Solved At on a challenge to manage its contents.
+   */
   image: number | Media;
   id?: string | null;
   blockName?: string | null;
@@ -495,6 +506,7 @@ export interface ActionButtonSelect<T extends boolean = true> {
 export interface MapBlockSelect<T extends boolean = true> {
   selectedChallenges?: T;
   startMarkerImage?: T;
+  locationMarkerImage?: T;
   challengeMarkerImage?: T;
   id?: T;
   blockName?: T;
@@ -536,6 +548,7 @@ export interface AnimalSelectionFormBlockSelect<T extends boolean = true> {
  * via the `definition` "challenges_select".
  */
 export interface ChallengesSelect<T extends boolean = true> {
+  active?: T;
   solved?: T;
   solvedAt?: T;
   title?: T;

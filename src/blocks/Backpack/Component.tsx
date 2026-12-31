@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { BackpackBlock } from '@/payload-types'
-import { refreshEarnedHintImages, useEarnedHints } from '@/utilities/earnedHints'
+import { refreshEarnedHints, useBackpack } from '@/utilities/earnedHints'
 import styles from './Backpack.module.css'
 
 const subscribe = () => () => {}
@@ -14,7 +14,7 @@ const getServerSnapshot = () => false
 export function Backpack({ image }: BackpackBlock) {
   // Wait for hydration before portaling outside the page grid (including map-only layouts).
   const mounted = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot)
-  const earnedHints = useEarnedHints()
+  const { hints: earnedHints, loading, error } = useBackpack()
   const [isOpen, setIsOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -22,7 +22,6 @@ export function Backpack({ image }: BackpackBlock) {
   const titleId = useId()
   const countId = useId()
   const hintCount = earnedHints.length
-  const hintIds = earnedHints.map(({ challengeId }) => challengeId).join(',')
 
   useEffect(() => {
     if (!isOpen) return
@@ -35,11 +34,8 @@ export function Backpack({ image }: BackpackBlock) {
   }, [isOpen])
 
   useEffect(() => {
-    if (!isOpen || !hintIds) return
-    const controller = new AbortController()
-    void refreshEarnedHintImages(controller.signal)
-    return () => controller.abort()
-  }, [isOpen, hintIds])
+    if (isOpen) void refreshEarnedHints().catch(() => {})
+  }, [isOpen])
 
   if (!mounted || typeof image !== 'object' || !image?.url) return null
 
@@ -108,7 +104,24 @@ export function Backpack({ image }: BackpackBlock) {
               <span aria-hidden="true">×</span>
             </button>
           </header>
-          <div className={styles.content}>
+          <div className={styles.content} aria-busy={loading}>
+            {loading && <p role="status">Hints laden…</p>}
+            {error && (
+              <div role="alert">
+                <p>{error}</p>
+                <button
+                  type="button"
+                  className={styles.retry}
+                  disabled={loading}
+                  onClick={() => void refreshEarnedHints().catch(() => {})}
+                >
+                  Opnieuw proberen
+                </button>
+              </div>
+            )}
+            {!loading && !error && earnedHints.length === 0 && (
+              <p>Er zijn nog geen hints verdiend.</p>
+            )}
             {earnedHints.length > 0 && (
               <ul className={styles.hints}>
                 {earnedHints.map(({ challengeId, title, hint, image: hintImage }) => (

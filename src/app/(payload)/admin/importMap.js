@@ -1,5 +1,7 @@
 import { SlugField as SlugField_2b8867833a34864a02ddf429b0728a40 } from '@payloadcms/next/client'
 import { default as default_42faecbc8c8fd470c18fde7ca64fd2cc } from '../../../components/LocationPicker/PageLocationPicker'
+import { default as default_f35b21d3b94070f73e59633e54839247 } from '../../../components/BackpackContents/BackpackContents'
+import { default as default_69a6ae803d80ab48de9e4a78679d1568 } from '../../../components/ResetChallenges/ResetChallenges'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { LexicalDiffComponent as LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -31,6 +33,8 @@ import { VercelBlobClientUploadHandler as VercelBlobClientUploadHandler_16c82c5e
 export const importMap = {
   "@payloadcms/next/client#SlugField": SlugField_2b8867833a34864a02ddf429b0728a40,
   "/components/LocationPicker/PageLocationPicker#default": default_42faecbc8c8fd470c18fde7ca64fd2cc,
+  "/components/BackpackContents/BackpackContents#default": default_f35b21d3b94070f73e59633e54839247,
+  "/components/ResetChallenges/ResetChallenges#default": default_69a6ae803d80ab48de9e4a78679d1568,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#LexicalDiffComponent": LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e,

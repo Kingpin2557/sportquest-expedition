@@ -65,15 +65,43 @@ That's it! The Docker instance will help you get up and running quickly while al
 ## Challenge hints and completion
 
 - In **Challenges → Answers & Hint**, configure the correct animals, hint text, and optional **Hint Image** upload. The uploaded image appears to the left of the earned hint in the Backpack.
-- The Backpack badge counts distinct hints earned in the current browser. Progress and image metadata are stored locally; submitting the same challenge again updates its hint without increasing the count. Existing saved hints refresh their images from the challenge configuration whenever Backpack opens, so newly uploaded or replaced images appear without resubmitting.
-- **Solved** and **Solved At** appear in the challenge list and read-only sidebar. They indicate that **any visitor has solved the challenge at least once**, not individual visitor progress. Each correct form submission is independently checked by `POST /api/challenges/:id/submit`, then sets **Solved** to true and **Solved At** to the current server date/time, including repeated correct submissions. Wrong answers and ordinary admin edits do not change either field.
-- Local hints remain available if the server cannot save completion. The form then displays a sync warning; submit again to retry.
+- The Backpack and its badge use **shared CMS state**: every saved Challenge with **Solved** checked is included exactly once, even without hint text. No Backpack contents, count, or progress are read from or saved to browser storage. Previously browser-saved hints are ignored. This is **one shared expedition**, not separate visitor/team progress.
+- **Solved** and **Solved At** are editable in the Challenge sidebar. Checking **Solved** without an existing date fills the current server date/time; admins may supply or edit the date. Unchecking **Solved** always clears **Solved At**. Saving an unrelated edit preserves the completion date. These completion fields can be written only by authenticated `users` admins or the server's validated submission path.
+- Each correct form submission is independently checked by `POST /api/challenges/:id/submit`, which sets **Solved** to true and **Solved At** to the current server date/time, including repeat submissions. The form waits for the save and Backpack refresh before displaying success. Failed saves never award a local hint; a sync warning offers a retry.
+- `GET /api/challenges/backpack` returns only solved challenges' IDs, titles, hints, optional hint images, and completion dates, with caching disabled. Open pages refresh every five seconds while visible, on refocus/reconnect, and when Backpack opens. Successful submissions refresh immediately. Temporary connection failures retain the last in-memory contents with a stale-data warning; there is no persistent offline Backpack.
+- In **Pages → Page Layout → Backpack**, the **Live Backpack contents** panel shows the included Challenges and count, with refresh and edit links. To add/remove a Challenge manually, edit its **Solved** flag and save; image/text edits also appear on the next refresh.
+- The Challenge sidebar's **Reset all challenges** control requires explicit confirmation and a saved/idle admin form. It sends authenticated `POST /api/challenges/reset-progress` with `{ "confirm": true }`, atomically clearing **Solved** and **Solved At** on every Challenge. This empties all connected Backpacks and restarts the fixed route on their next refresh. The admin form reloads only after a successful reset; unsaved edits are protected. Reset affects everyone, not only the current browser.
+- These Backpack/admin changes reuse the existing completion fields and add no database columns or migrations. Existing deployments still need the earlier migrations described below.
+
+## Fixed route and active challenge
+
+The shared route is **De volgorde → De Afstand → De bestemming**. Challenge titles are matched after slug normalization, so capitalization does not matter. Each of the three titles must identify exactly one challenge; missing or duplicate route entries produce no active target rather than guessing.
+
+The read-only **Active** checkbox in Challenges is computed from the existing global solved flags: the first unsolved challenge is active, and once all three are solved there is no active challenge. This is a virtual field, so no additional database column or migration is needed. It represents one shared expedition, not independent team progress.
+
+`GET /api/challenges/active-route` returns the configured route, its active challenge (including target coordinates), and completion state with caching disabled. It does **not** return smartphone GPS or compass telemetry. The map refreshes this state every five seconds while visible and when returning to the page. Its active marker has a token-colored accent frame, contrasting face, and **Actieve opdracht** label. Updating this highlight does not restart GPS tracking or rebuild the map.
+
+For a future fetch-based ESP32-C3 connection, a phone can use 5G cellular data and share internet over a **2.4 GHz Wi-Fi hotspot**. The ESP32-C3 cannot connect directly to a 5G cellular network or a 5 GHz Wi-Fi network. A direct BLE connection remains the Wi-Fi-free alternative on supported browsers. A physical arrow also needs a known heading: the phone compass is suitable only when the phone and arrow assembly have a fixed, calibrated alignment; an independently moving arrow unit needs its own heading sensor.
+
+## Live device location on the map
+
+In **Pages → Page Layout → Map block**, upload a **Live Location Marker Image**. This is independent of the starting-point/conductor and challenge images. The device position uses the same green marker frame; without an uploaded image it falls back to a green location dot inside that frame.
+
+Visitors tap the map's location button and grant permission to start high-accuracy live tracking. The marker moves as new fixes arrive, and the camera follows. Panning away keeps location updates running without moving the camera; tapping the button recenters. Tapping the active tracking button stops tracking, and leaving the map clears the GPS watch. A faded marker represents a last-known location, not a current fix.
+
+- **No Wi-Fi is required for GPS** on devices with a working GNSS/GPS receiver. The browser chooses the location source; high-accuracy mode requests the best available fix but cannot force GPS hardware or guarantee accuracy. Initial fixes can take longer without network assistance.
+- **HTTPS and location permission are required** (localhost also works). An HTTP LAN address used to test on a phone is not sufficient.
+- The map style and tiles currently come from OpenFreeMap and need internet access unless already cached by the browser. This is not a fully offline map or a map-download feature.
+- Tracking works while the page is active; browsers/operating systems may suspend updates in background tabs or while the screen is locked. High-accuracy tracking also uses more battery.
+- Device coordinates are not saved to the application database. The external tile provider still receives requests for the map areas being viewed.
+
+Browser integration can be checked without a running app using `node tests/helpers/check-live-location.mjs`. It uses the real MapLibre control, simulated device GPS, and a blank map with the network disabled after setup; it does not verify a phone's physical GPS receiver or offline tile availability.
 
 ### Database update
 
-The additive migration `20261231_150000_challenge_hint_status` adds `solved`, `solved_at`, and the optional media relationship `hint_image_id`. Back up the database and review `npm run payload -- migrate:status` before running `npm run payload -- migrate` against a deployment with an established migration history. Do not reset the database. Development uses Payload's existing schema auto-push; review its prompts before accepting changes.
+The additive migration `20261231_150000_challenge_hint_status` adds `solved`, `solved_at`, and the optional media relationship `hint_image_id`. The migration `20261231_160000_map_live_location` adds the optional `location_marker_image_id` media relationship to existing Map blocks. Neither migration records device coordinates. Back up the database and review `npm run payload -- migrate:status` before running `npm run payload -- migrate` against a deployment with an established migration history. Do not reset the database. Development uses Payload's existing schema auto-push; review its prompts before accepting changes.
 
-The existing schema snapshot predates other collection/block changes. This migration intentionally includes only the new hint/status columns; it does not reconcile that older schema drift. Review and reconcile the complete schema history before deploying to a fresh database or generating another automatic migration.
+The existing schema snapshot predates other collection/block changes. These migrations intentionally include only the new hint/status and live-marker upload columns; it does not reconcile that older schema drift. Review and reconcile the complete schema history before deploying to a fresh database or generating another automatic migration.
 
 ## Questions
 

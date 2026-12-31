@@ -4,22 +4,20 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EarnedHint } from '../../src/utilities/earnedHints'
 
-const storageKey = 'sportquest-earned-hints-v1'
-const first: EarnedHint = { challengeId: 1, title: 'De toren', hint: 'Kijk omhoog' }
-const second: EarnedHint = { challengeId: 2, title: 'De brug', hint: 'Onder de boog' }
+const first: EarnedHint = { challengeId: 1, title: 'De volgorde', hint: 'Kijk omhoog' }
+const second: EarnedHint = { challengeId: 2, title: 'De Afstand', hint: '' }
 let store: typeof import('../../src/utilities/earnedHints')
 let container: HTMLDivElement
 let root: Root | undefined
-let snapshots: EarnedHint[][]
+let serverHints: EarnedHint[]
+let fetchMock: ReturnType<typeof vi.fn>
 
 function Progress() {
-  const hints = store.useEarnedHints()
-  snapshots.push(hints)
-  return createElement('output', null, JSON.stringify(hints))
+  return createElement('output', null, JSON.stringify(store.useBackpack()))
 }
 
-function mount() {
-  act(() => {
+async function mount() {
+  await act(async () => {
     root = createRoot(container)
     root.render(createElement(Progress))
   })
@@ -29,19 +27,19 @@ function displayed() {
   return JSON.parse(container.querySelector('output')!.textContent!)
 }
 
-function storageEvent(key: string | null = storageKey, storageArea = window.localStorage) {
-  act(() => {
-    window.dispatchEvent(new StorageEvent('storage', { key, storageArea }))
-  })
+function response(hints: unknown) {
+  return { ok: true, json: async () => ({ hints }) }
 }
 
 beforeEach(async () => {
   vi.resetModules()
-  store = await import('../../src/utilities/earnedHints')
+  vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  window.localStorage.clear()
-  window.sessionStorage.clear()
-  snapshots = []
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  serverHints = []
+  fetchMock = vi.fn().mockImplementation(async () => response(serverHints))
+  vi.stubGlobal('fetch', fetchMock)
+  store = await import('../../src/utilities/earnedHints')
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -50,361 +48,244 @@ afterEach(() => {
   act(() => root?.unmount())
   root = undefined
   container.remove()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  window.localStorage.clear()
 })
 
-describe('earned hints browser progress', () => {
-  it('starts empty without writing fake progress and keeps snapshots stable on rerender', () => {
-    mount()
-    const initial = snapshots.at(-1)
-    act(() => root!.render(createElement(Progress)))
-
-    expect(displayed()).toEqual([])
-    expect(window.localStorage.getItem(storageKey)).toBeNull()
-    expect(snapshots.at(-1)).toBe(initial)
+describe('shared CMS Backpack store', () => {
+  it('loads only server state and never reads or writes browser storage', async () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem')
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    const remove = vi.spyOn(Storage.prototype, 'removeItem')
+    serverHints = [first, second]
+    await mount()
+    expect(displayed()).toEqual({ hints: [first, second], loading: false, error: null })
+    expect(fetchMock).toHaveBeenCalledWith('/api/challenges/backpack', {
+      cache: 'no-store',
+      signal: expect.any(AbortSignal),
+    })
+    expect(read).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
   })
 
-  it('notifies every same-tab subscriber immediately and updates duplicates in place', () => {
-    mount()
-    const otherContainer = document.createElement('div')
-    document.body.append(otherContainer)
-    const otherRoot = createRoot(otherContainer)
-    try {
-      act(() => otherRoot.render(createElement(Progress)))
-      act(() => store.addEarnedHint(first))
-      expect(displayed()).toEqual([first])
-      expect(JSON.parse(otherContainer.textContent!)).toEqual([first])
+  it('provides stable server snapshots and hydrates without mismatch', async () => {
+    const html = renderToString(createElement(Progress))
+    expect(html).toContain('loading&quot;:true')
+    expect(renderToString(createElement(Progress))).toBe(html)
+    expect(fetchMock).not.toHaveBeenCalled()
+    container.innerHTML = html
+    const onRecoverableError = vi.fn()
+    serverHints = [first]
+    await act(async () => {
+      root = hydrateRoot(container, createElement(Progress), { onRecoverableError })
+    })
+    expect(displayed().hints).toEqual([first])
+    expect(onRecoverableError).not.toHaveBeenCalled()
+  })
 
-      const updated = { ...first, title: 'Nieuwe titel', hint: 'Een nieuwe hint' }
-      act(() => {
-        store.addEarnedHint(second)
-        store.addEarnedHint(updated)
+  it('deduplicates IDs, keeps empty hints and validates image URLs', async () => {
+    fetchMock.mockResolvedValue(
+      response([
+        first,
+        second,
+        { ...first, hint: 'Gewijzigd', image: { url: '/media/hint.png', alt: 'Hint', extra: 1 } },
+        { challengeId: 3, title: 'Extra', hint: '', image: { url: 'javascript:x', alt: '' } },
+      ]),
+    )
+    await mount()
+    expect(displayed().hints).toEqual([
+      { ...first, hint: 'Gewijzigd', image: { url: '/media/hint.png', alt: 'Hint' } },
+      second,
+      { challengeId: 3, title: 'Extra', hint: '' },
+    ])
+  })
+
+  it('retains CMS dates and valid remote image metadata', async () => {
+    serverHints = [
+      {
+        ...first,
+        image: { url: 'https://example.test/hint.png', alt: 'Hint' },
+        solvedAt: '2026-12-31T12:00:00.000Z',
+      },
+      { ...second, solvedAt: null },
+    ]
+    await mount()
+    expect(displayed().hints).toEqual(serverHints)
+  })
+
+  it('polls for admin additions, removals and a global reset', async () => {
+    await mount()
+    serverHints = [first, second]
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+    expect(displayed().hints).toEqual([first, second])
+    serverHints = [second]
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+    expect(displayed().hints).toEqual([second])
+    serverHints = []
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+    expect(displayed().hints).toEqual([])
+  })
+
+  it('pauses polling while hidden and refreshes on visibility, focus and reconnect', async () => {
+    await mount()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    serverHints = [first]
+    await act(async () => vi.advanceTimersByTimeAsync(15_000))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    for (const event of ['visibilitychange', 'focus', 'online']) {
+      await act(async () => {
+        if (event === 'visibilitychange') document.dispatchEvent(new Event(event))
+        else window.dispatchEvent(new Event(event))
       })
-      expect(displayed()).toEqual([updated, second])
-      expect(JSON.parse(otherContainer.textContent!)).toEqual([updated, second])
-      expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([updated, second])
-    } finally {
-      act(() => otherRoot.unmount())
-      otherContainer.remove()
     }
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(displayed().hints).toEqual([first])
   })
 
-  it('persists additions made before a subscriber mounts, across remount and fresh module load', async () => {
-    store.addEarnedHint(first)
-    mount()
-    expect(displayed()).toEqual([first])
-    act(() => root!.unmount())
-    root = undefined
-
-    vi.resetModules()
-    store = await import('../../src/utilities/earnedHints')
-    mount()
-    expect(displayed()).toEqual([first])
-  })
-
-  it('persists uploaded hint images across a fresh store load', async () => {
-    const withImage = { ...first, image: { url: '/api/media/file/toren.png', alt: 'Een toren' } }
-    store.addEarnedHint(withImage)
-    vi.resetModules()
-    store = await import('../../src/utilities/earnedHints')
-    mount()
-    expect(displayed()).toEqual([withImage])
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([withImage])
+  it('keeps last good contents but exposes stale/error state until retry succeeds', async () => {
+    serverHints = [first]
+    await mount()
+    fetchMock.mockRejectedValueOnce(new TypeError('Offline'))
+    await act(async () => {
+      await expect(store.refreshEarnedHints()).rejects.toThrow()
+    })
+    expect(displayed().hints).toEqual([first])
+    expect(displayed().loading).toBe(false)
+    expect(displayed().error).toContain('verouderd')
+    serverHints = []
+    await act(async () => store.refreshEarnedHints())
+    expect(displayed()).toEqual({ hints: [], loading: false, error: null })
   })
 
   it.each([
     null,
     {},
-    { url: '/media/hint.png' },
-    { url: 'javascript:alert(1)', alt: '' },
-    { url: '//example.com/image.png', alt: '' },
-  ])('drops malformed optional images without losing legacy hints (%j)', (image) => {
-    window.localStorage.setItem(storageKey, JSON.stringify([{ ...first, image }]))
-    mount()
-    expect(displayed()).toEqual([first])
-  })
-
-  it('keeps valid remote image metadata and strips unneeded image fields', () => {
-    window.localStorage.setItem(
-      storageKey,
-      JSON.stringify([
-        { ...first, image: { url: 'https://example.com/hint.png', alt: 'Hint', extra: 'drop' } },
-      ]),
-    )
-    mount()
-    expect(displayed()).toEqual([
-      { ...first, image: { url: 'https://example.com/hint.png', alt: 'Hint' } },
-    ])
-  })
-
-  it('refreshes images for earned hints without awarding unearned challenges', async () => {
-    store.addEarnedHint(first)
-    mount()
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        docs: [
-          {
-            id: first.challengeId,
-            hintImage: { url: '/api/media/file/tower.png', alt: 'Een toren' },
-          },
-          {
-            id: second.challengeId,
-            hintImage: { url: '/api/media/file/bridge.png', alt: 'Een brug' },
-          },
-        ],
-      }),
+    { hints: null },
+    { hints: [null] },
+    { hints: [{ ...first, challengeId: -1 }] },
+    { hints: [{ ...first, challengeId: '1' }] },
+    { hints: [{ ...first, hint: null }] },
+  ])('does not replace good contents with a malformed response: %j', async (body) => {
+    serverHints = [first]
+    await mount()
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => body })
+    await act(async () => {
+      await expect(store.refreshEarnedHints()).rejects.toThrow()
     })
-    vi.stubGlobal('fetch', fetch)
-    await act(async () => store.refreshEarnedHintImages())
-    const expected = [{ ...first, image: { url: '/api/media/file/tower.png', alt: 'Een toren' } }]
-    expect(displayed()).toEqual(expected)
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual(expected)
-    const url = new URL(fetch.mock.calls[0][0], 'https://example.test')
-    expect(url.pathname).toBe('/api/challenges')
-    expect(url.searchParams.get('where[id][in]')).toBe(String(first.challengeId))
-    expect(url.searchParams.get('depth')).toBe('1')
-    expect(url.searchParams.get('select[hintImage]')).toBe('true')
+    expect(displayed().hints).toEqual([first])
+    expect(displayed().error).not.toBeNull()
   })
 
-  it('updates changed images and removes an image cleared in the admin', async () => {
-    store.addEarnedHint({ ...first, image: { url: '/media/old.png', alt: 'Oud' } })
-    mount()
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          docs: [
-            { id: first.challengeId, hintImage: { url: '/api/media/file/new.png', alt: 'Nieuw' } },
-          ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ docs: [{ id: first.challengeId, hintImage: null }] }),
-      })
-    vi.stubGlobal('fetch', fetch)
-    await act(async () => store.refreshEarnedHintImages())
-    expect(displayed()[0].image).toEqual({ url: '/api/media/file/new.png', alt: 'Nieuw' })
-    await act(async () => store.refreshEarnedHintImages())
-    expect(displayed()).toEqual([first])
+  it('rejects unsuccessful HTTP responses without inventing contents', async () => {
+    fetchMock.mockResolvedValue({ ok: false })
+    await mount()
+    expect(displayed().hints).toEqual([])
+    expect(displayed().error).not.toBeNull()
+    await act(async () => {
+      await expect(store.refreshEarnedHints()).rejects.toThrow()
+    })
   })
 
-  it.each([
-    { ok: false },
-    { ok: true, json: async () => null },
-    { ok: true, json: async () => ({ docs: 'invalid' }) },
-    { ok: true, json: async () => ({ docs: [{ id: first.challengeId, hintImage: 123 }] }) },
-  ])(
-    'preserves cached images when a refresh fails or media is unresolved (%j)',
-    async (response) => {
-      const hint = { ...first, image: { url: '/media/cached.png', alt: 'Bewaard' } }
-      store.addEarnedHint(hint)
-      mount()
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
-      await act(async () => store.refreshEarnedHintImages())
-      expect(displayed()).toEqual([hint])
-    },
-  )
-
-  it('preserves progress while offline and skips requests when no hints are earned', async () => {
-    const fetch = vi.fn().mockRejectedValue(new TypeError('Offline'))
-    vi.stubGlobal('fetch', fetch)
-    await store.refreshEarnedHintImages()
-    expect(fetch).not.toHaveBeenCalled()
-    store.addEarnedHint(first)
-    mount()
-    await act(async () => store.refreshEarnedHintImages())
-    expect(displayed()).toEqual([first])
-  })
-
-  it('does not restore cleared hints when a delayed image refresh completes', async () => {
-    store.addEarnedHint(first)
-    mount()
+  it('queues one fresh read after an in-flight GET so post-submit refresh cannot miss a save', async () => {
     let finish: (value: unknown) => void = () => {}
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockReturnValue(
+    fetchMock.mockImplementationOnce(
+      () =>
         new Promise((resolve) => {
           finish = resolve
         }),
-      ),
     )
-    const loading = store.refreshEarnedHintImages()
-    window.localStorage.clear()
-    storageEvent(null)
+    await mount()
+    expect(displayed().loading).toBe(true)
+    serverHints = [first]
+    let refreshed: Promise<void>
+    let concurrent: Promise<void>
+    act(() => {
+      refreshed = store.refreshEarnedHints()
+      concurrent = store.refreshEarnedHints()
+    })
+    expect(refreshed!).toBe(concurrent!)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     await act(async () => {
-      finish({
-        ok: true,
-        json: async () => ({
-          docs: [{ id: first.challengeId, hintImage: { url: '/media/new.png', alt: '' } }],
+      finish(response([]))
+      await refreshed!
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(displayed().hints).toEqual([first])
+  })
+
+  it('retries a forced refresh even when the earlier in-flight GET failed', async () => {
+    let fail: (reason: unknown) => void = () => {}
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject
         }),
-      })
-      await loading
-    })
-    expect(displayed()).toEqual([])
-  })
-
-  it('uses a stable empty server snapshot and hydrates persisted browser hints', async () => {
-    window.localStorage.setItem(storageKey, JSON.stringify([first]))
-    const read = vi.spyOn(Storage.prototype, 'getItem')
-    const html = renderToString(createElement(Progress))
-    expect(html).toBe('<output>[]</output>')
-    expect(read).not.toHaveBeenCalled()
-    expect(renderToString(createElement(Progress))).toBe(html)
-    expect(snapshots[0]).toBe(snapshots[1])
-
-    container.innerHTML = html
-    const onRecoverableError = vi.fn()
-    await act(async () => {
-      root = hydrateRoot(container, createElement(Progress), { onRecoverableError })
-    })
-    expect(displayed()).toEqual([first])
-    expect(onRecoverableError).not.toHaveBeenCalled()
-  })
-
-  it('does not access browser storage or record hints when window is unavailable', () => {
-    const read = vi.spyOn(Storage.prototype, 'getItem')
-    const write = vi.spyOn(Storage.prototype, 'setItem')
-    vi.stubGlobal('window', undefined)
-
-    expect(() => store.addEarnedHint(first)).not.toThrow()
-    expect(renderToString(createElement(Progress))).toBe('<output>[]</output>')
-    expect(read).not.toHaveBeenCalled()
-    expect(write).not.toHaveBeenCalled()
-  })
-
-  it.each(['{broken', 'null', '{}', '42', '"not an array"'])(
-    'tolerates malformed or non-array stored data: %s',
-    (raw) => {
-      window.localStorage.setItem(storageKey, raw)
-      mount()
-      expect(displayed()).toEqual([])
-      act(() => store.addEarnedHint(first))
-      expect(displayed()).toEqual([first])
-      expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([first])
-    },
-  )
-
-  it('filters invalid records, strips extra fields, and normalizes stored duplicate IDs', () => {
-    const updated = { ...first, hint: 'De nieuwste hint' }
-    window.localStorage.setItem(
-      storageKey,
-      JSON.stringify([
-        null,
-        false,
-        {},
-        { ...first, challengeId: '1' },
-        { ...first, title: null },
-        { ...first, hint: 12 },
-        { ...first, hint: '   ' },
-        first,
-        second,
-        { ...updated, extra: 'not progress' },
-      ]),
     )
-    mount()
-    expect(displayed()).toEqual([updated, second])
-  })
-
-  it('ignores invalid additions rather than breaking progress', () => {
-    mount()
-    act(() => {
-      store.addEarnedHint({ ...first, challengeId: NaN })
-      store.addEarnedHint({ ...first, hint: ' \n ' })
-      store.addEarnedHint(null as unknown as EarnedHint)
+    await mount()
+    serverHints = [first]
+    const refreshed = store.refreshEarnedHints()
+    await act(async () => {
+      fail(new Error('Offline'))
+      await refreshed
     })
-    expect(displayed()).toEqual([])
-    expect(window.localStorage.getItem(storageKey)).toBeNull()
+    expect(displayed().hints).toEqual([first])
+    expect(displayed().error).toBeNull()
   })
 
-  it('keeps hints and duplicate updates usable in memory when writing storage fails', () => {
-    window.localStorage.setItem(storageKey, JSON.stringify([first]))
-    mount()
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('Quota exceeded', 'QuotaExceededError')
-    })
-    const updated = { ...first, hint: 'Nieuwe hint zonder opslag' }
-    act(() => {
-      store.addEarnedHint(second)
-      store.addEarnedHint(updated)
-    })
-    expect(displayed()).toEqual([updated, second])
-    expect(JSON.parse(window.localStorage.getItem(storageKey)!)).toEqual([first])
-    act(() => root!.unmount())
-    mount()
-    expect(displayed()).toEqual([updated, second])
+  it('aborts after a bounded timeout and displays a retryable error', async () => {
+    fetchMock.mockImplementation(
+      (_url, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        }),
+    )
+    await mount()
+    await act(async () => vi.advanceTimersByTimeAsync(10_000))
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    expect(displayed().loading).toBe(false)
+    expect(displayed().error).not.toBeNull()
   })
 
-  it('remains usable when the localStorage getter itself is blocked', () => {
-    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
-      throw new DOMException('Blocked', 'SecurityError')
-    })
-    mount()
-    expect(displayed()).toEqual([])
-    act(() => store.addEarnedHint(first))
-    expect(displayed()).toEqual([first])
-  })
-
-  it('retains the last snapshot when reading storage starts failing', () => {
-    mount()
-    act(() => store.addEarnedHint(first))
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new DOMException('Blocked', 'SecurityError')
-    })
-    storageEvent()
-    expect(displayed()).toEqual([first])
-    act(() => store.addEarnedHint(second))
-    expect(displayed()).toEqual([first, second])
-  })
-
-  it('accepts cross-tab updates and removals, while filtering unrelated keys and session storage', () => {
-    mount()
-    window.localStorage.setItem(storageKey, JSON.stringify([first]))
-    storageEvent('another-key')
-    expect(displayed()).toEqual([])
-    storageEvent(storageKey, window.sessionStorage)
-    expect(displayed()).toEqual([])
-    storageEvent()
-    expect(displayed()).toEqual([first])
-
-    window.localStorage.setItem(storageKey, JSON.stringify([second]))
-    storageEvent()
-    expect(displayed()).toEqual([second])
-
-    window.localStorage.removeItem(storageKey)
-    storageEvent()
-    expect(displayed()).toEqual([])
-
-    window.localStorage.setItem(storageKey, JSON.stringify([first]))
-    storageEvent()
-    window.localStorage.clear()
-    storageEvent(null)
-    expect(displayed()).toEqual([])
-  })
-
-  it('ignores unchanged storage events without publishing a fresh snapshot', () => {
-    mount()
-    act(() => store.addEarnedHint(first))
-    const snapshot = snapshots.at(-1)
-    const renderCount = snapshots.length
-    storageEvent()
-    expect(snapshots.at(-1)).toBe(snapshot)
-    expect(snapshots).toHaveLength(renderCount)
-  })
-
-  it('releases its storage listener on unmount and rereads changes made while unmounted', () => {
-    const remove = vi.spyOn(window, 'removeEventListener')
-    mount()
+  it('shares one polling lifecycle between subscribers and cleans up after the last unmount', async () => {
+    const removeWindow = vi.spyOn(window, 'removeEventListener')
+    const removeDocument = vi.spyOn(document, 'removeEventListener')
+    await mount()
+    const otherContainer = document.createElement('div')
+    const otherRoot = createRoot(otherContainer)
+    act(() => otherRoot.render(createElement(Progress)))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     act(() => root!.unmount())
     root = undefined
-    expect(remove).toHaveBeenCalledWith('storage', expect.any(Function))
+    serverHints = [first]
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+    expect(JSON.parse(otherContainer.textContent!).hints).toEqual([first])
+    act(() => otherRoot.unmount())
+    expect(removeWindow).toHaveBeenCalledWith('focus', expect.any(Function))
+    expect(removeWindow).toHaveBeenCalledWith('online', expect.any(Function))
+    expect(removeDocument).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+    await act(async () => vi.advanceTimersByTimeAsync(15_000))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 
-    window.localStorage.setItem(storageKey, JSON.stringify([second]))
-    mount()
-    expect(displayed()).toEqual([second])
+  it('aborts an abandoned request, ignores its late response and refreshes on remount', async () => {
+    let finish: (value: unknown) => void = () => {}
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await mount()
+    const signal = fetchMock.mock.calls[0][1].signal as AbortSignal
+    act(() => root!.unmount())
+    root = undefined
+    expect(signal.aborted).toBe(true)
+    serverHints = [second]
+    await mount()
+    await act(async () => finish(response([first])))
+    expect(displayed().hints).toEqual([second])
   })
 })

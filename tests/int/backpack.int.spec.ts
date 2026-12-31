@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackpackBlock, Media } from '../../src/payload-types'
 import { Backpack } from '../../src/blocks/Backpack/Component'
 import styles from '../../src/blocks/Backpack/Backpack.module.css'
-import { addEarnedHint } from '../../src/utilities/earnedHints'
 import * as earnedHintsStore from '../../src/utilities/earnedHints'
 
 vi.mock('next/image', () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement>) => createElement('img', props),
+}))
+vi.mock('../../src/utilities/earnedHints', () => ({
+  useBackpack: vi.fn(),
+  refreshEarnedHints: vi.fn(),
 }))
 
 const image: Media = {
@@ -19,7 +22,11 @@ const image: Media = {
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
-
+const textHint = {
+  challengeId: 13,
+  title: 'De oude brug',
+  hint: 'Kijk onder de boog.\n  Volg daarna het water.',
+}
 const showModal = vi.fn(function (this: HTMLDialogElement) {
   this.setAttribute('open', '')
 })
@@ -28,6 +35,7 @@ const close = vi.fn(function (this: HTMLDialogElement) {
   this.dispatchEvent(new Event('close'))
 })
 
+let backpack: ReturnType<typeof earnedHintsStore.useBackpack>
 let container: HTMLDivElement
 let root: Root | undefined
 let previousOverflow: string
@@ -36,7 +44,6 @@ function renderBackpack(media: BackpackBlock['image'] = image) {
   act(() => {
     root!.render(createElement(Backpack, { blockType: 'backpack', image: media }))
   })
-
   const dialog = document.body.querySelector('dialog')
   if (dialog) {
     // jsdom does not implement the native dialog lifecycle.
@@ -46,32 +53,27 @@ function renderBackpack(media: BackpackBlock['image'] = image) {
     })
   }
 }
-
 function getTrigger() {
   return document.body.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!
 }
-
 function getDialog() {
   return document.body.querySelector('dialog')!
 }
-
 function click(element: Element) {
-  act(() => {
-    element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  })
+  act(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.localStorage.clear()
+  backpack = { hints: [], loading: false, error: null }
+  vi.mocked(earnedHintsStore.useBackpack).mockImplementation(() => backpack)
+  vi.mocked(earnedHintsStore.refreshEarnedHints).mockResolvedValue(undefined)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
   previousOverflow = document.body.style.overflow
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
 })
-
 afterEach(() => {
   act(() => root?.unmount())
   root = undefined
@@ -81,7 +83,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Backpack', () => {
+describe('Backpack presentation and lifecycle', () => {
   it('lays out an uploaded icon beside the complete title and multiline hint text', () => {
     const hint = {
       challengeId: 12,
@@ -89,7 +91,7 @@ describe('Backpack', () => {
       hint: `${'Volg de groene tekens langs de rand van het plein. '.repeat(30)}\n  Kijk ook achter de fontein.`,
       image: { url: '/media/fountain.png', alt: 'Een fontein als aanwijzing' },
     }
-    vi.spyOn(earnedHintsStore, 'useEarnedHints').mockReturnValue([hint])
+    backpack.hints = [hint]
     renderBackpack()
     click(getTrigger())
 
@@ -110,59 +112,31 @@ describe('Backpack', () => {
     expect(body.querySelector('p')?.classList.contains(styles.hintText)).toBe(true)
   })
 
-  it('loads the current uploaded image beside an already-earned hint when opened', async () => {
-    addEarnedHint({ challengeId: 13, title: 'De oude brug', hint: 'Kijk onder de boog.' })
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        docs: [{ id: 13, hintImage: { url: '/api/media/file/bridge.png', alt: 'Een brug' } }],
-      }),
-    })
-    vi.stubGlobal('fetch', fetch)
+  it('refreshes on every opening, including when there are no earned hints', () => {
     renderBackpack()
-    expect(fetch).not.toHaveBeenCalled()
-    await act(async () => click(getTrigger()))
-    const card = getDialog().querySelector('li')!
-    expect(card.firstElementChild?.tagName).toBe('IMG')
-    expect(card.querySelector('img')?.getAttribute('src')).toBe('/api/media/file/bridge.png')
-    expect(card.querySelector('h3')?.textContent).toBe('De oude brug')
-    expect(getTrigger().querySelector(`.${styles.badge}`)?.textContent).toBe('1')
-    expect(fetch).toHaveBeenCalledTimes(1)
-
-    fetch.mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        docs: [{ id: 13, hintImage: { url: '/api/media/file/replaced.png', alt: 'Vervangen' } }],
-      }),
-    })
+    expect(earnedHintsStore.refreshEarnedHints).not.toHaveBeenCalled()
+    click(getTrigger())
+    expect(earnedHintsStore.refreshEarnedHints).toHaveBeenCalledTimes(1)
     click(getDialog().querySelector('button')!)
-    await act(async () => click(getTrigger()))
-    expect(card.querySelector('img')?.getAttribute('src')).toBe('/api/media/file/replaced.png')
-    expect(fetch).toHaveBeenCalledTimes(2)
+    click(getTrigger())
+    expect(earnedHintsStore.refreshEarnedHints).toHaveBeenCalledTimes(2)
   })
 
-  it('renders legacy text-only hints without an icon or empty image column', () => {
-    const hint = {
-      challengeId: 13,
-      title: 'De oude brug',
-      hint: 'Kijk onder de boog.\n  Volg daarna het water.',
-    }
-    addEarnedHint(hint)
+  it('renders text-only hints without an icon or empty image column', () => {
+    backpack.hints = [textHint]
     renderBackpack()
     click(getTrigger())
-
     const card = getDialog().querySelector('li')!
     expect(card.querySelector('img')).toBeNull()
     expect(card.querySelector(`.${styles.hintImage}`)).toBeNull()
     expect(card.children).toHaveLength(1)
     expect(card.firstElementChild?.classList.contains(styles.hintBody)).toBe(true)
-    expect(card.querySelector('h3')?.textContent).toBe(hint.title)
-    expect(card.querySelector('p')?.textContent).toBe(hint.hint)
+    expect(card.querySelector('h3')?.textContent).toBe(textHint.title)
+    expect(card.querySelector('p')?.textContent).toBe(textHint.hint)
   })
 
   it('omits the badge at zero while associating a live count with the trigger', () => {
     renderBackpack()
-
     const trigger = getTrigger()
     const status = document.getElementById(trigger.getAttribute('aria-describedby')!)!
     expect(trigger.querySelector(`.${styles.badge}`)).toBeNull()
@@ -174,12 +148,13 @@ describe('Backpack', () => {
     expect(status.classList.contains(styles.srOnly)).toBe(true)
   })
 
-  it.each([1, 3, 12])('shows the total of %i persisted unique hints in the badge', (count) => {
-    for (let index = 0; index < count; index++) {
-      addEarnedHint({ challengeId: index, title: `Plek ${index}`, hint: `Hint ${index}` })
-    }
+  it.each([1, 3, 12])('shows the server total of %i hints in the badge', (count) => {
+    backpack.hints = Array.from({ length: count }, (_, index) => ({
+      challengeId: index + 1,
+      title: `Plek ${index}`,
+      hint: `Hint ${index}`,
+    }))
     renderBackpack()
-
     const badge = getTrigger().querySelector(`.${styles.badge}`)!
     const status = document.getElementById(getTrigger().getAttribute('aria-describedby')!)!
     expect(badge.textContent).toBe(String(count))
@@ -187,86 +162,80 @@ describe('Backpack', () => {
     expect(status.textContent).toBe(count === 1 ? '1 verdiende hint' : `${count} verdiende hints`)
   })
 
-  it('updates the badge live without double-counting repeat awards or clearing read hints', () => {
-    renderBackpack()
-    const trigger = getTrigger()
-    const status = document.getElementById(trigger.getAttribute('aria-describedby')!)!
-    const hint = { challengeId: 7, title: 'De toren', hint: 'Kijk omhoog' }
-
-    act(() => addEarnedHint(hint))
-    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('1')
-    expect(status.textContent).toBe('1 verdiende hint')
-
-    click(trigger)
-    act(() => {
-      addEarnedHint({ ...hint, hint: 'Kijk nog hoger' })
-      addEarnedHint({ challengeId: 8, title: 'Het plein', hint: 'Bij de fontein' })
-      addEarnedHint(hint)
-    })
-    expect(trigger.querySelectorAll(`.${styles.badge}`)).toHaveLength(1)
-    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('2')
-    expect(status.textContent).toBe('2 verdiende hints')
-    expect(getDialog().querySelectorAll('li')).toHaveLength(2)
-
-    click(getDialog().querySelector('button')!)
-    click(trigger)
-    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('2')
-
-    act(() => {
-      window.localStorage.clear()
-      window.dispatchEvent(new StorageEvent('storage', { key: null }))
-    })
-    expect(trigger.querySelector(`.${styles.badge}`)).toBeNull()
-    expect(status.textContent).toBe('0 verdiende hints')
-    expect(getDialog().querySelector('ul')).toBeNull()
-  })
-
-  it('renders and updates earned hints immediately as plain text in a semantic list', () => {
+  it('updates the existing modal and live badge when the hook snapshot changes', () => {
     renderBackpack()
     click(getTrigger())
-
-    act(() => {
-      addEarnedHint({ challengeId: 7, title: 'De toren', hint: 'Kijk omhoog' })
-      addEarnedHint({ challengeId: 8, title: 'Het plein', hint: 'Bij de fontein' })
-    })
-
     const dialog = getDialog()
+    const trigger = getTrigger()
+    const status = document.getElementById(trigger.getAttribute('aria-describedby')!)!
+    backpack = { ...backpack, hints: [textHint, { ...textHint, challengeId: 14 }] }
+    renderBackpack()
+    expect(getDialog()).toBe(dialog)
+    expect(dialog.open).toBe(true)
     expect(dialog.querySelectorAll('ul > li')).toHaveLength(2)
-    expect(dialog.querySelector('li h3')?.textContent).toBe('De toren')
-    expect(dialog.querySelector('li p')?.textContent).toBe('Kijk omhoog')
+    expect(trigger.querySelector(`.${styles.badge}`)?.textContent).toBe('2')
+    expect(status.textContent).toBe('2 verdiende hints')
+    backpack = { ...backpack, hints: [] }
+    renderBackpack()
+    expect(dialog.querySelector('ul')).toBeNull()
+    expect(dialog.textContent).toContain('Er zijn nog geen hints verdiend.')
+    expect(trigger.querySelector(`.${styles.badge}`)).toBeNull()
+    expect(status.textContent).toBe('0 verdiende hints')
+  })
 
-    act(() => {
-      addEarnedHint({
+  it('renders titles and multiline hints as plain text in a semantic list', () => {
+    backpack.hints = [
+      {
         challengeId: 7,
         title: '<b>De toren</b>',
         hint: '<img src=x onerror=alert(1)>\n  Tweede regel',
-      })
-    })
-
-    expect(dialog.querySelectorAll('ul > li')).toHaveLength(2)
-    expect(dialog.querySelector('li h3')?.textContent).toBe('<b>De toren</b>')
-    expect(dialog.querySelector('li p')?.textContent).toBe(
-      '<img src=x onerror=alert(1)>\n  Tweede regel',
-    )
-    expect(dialog.querySelector('li p')?.classList.contains(styles.hintText)).toBe(true)
-    expect(dialog.querySelector('li img, li b')).toBeNull()
-    expect(dialog.open).toBe(true)
-  })
-
-  it('shows persisted hints after navigating to a new Backpack instance', () => {
-    renderBackpack()
-    act(() => addEarnedHint({ challengeId: 3, title: 'De brug', hint: 'Onder de boog' }))
-    act(() => root!.unmount())
-    root = createRoot(container)
+      },
+    ]
     renderBackpack()
     click(getTrigger())
-
-    expect(getDialog().querySelector('li h3')?.textContent).toBe('De brug')
-    expect(getDialog().querySelector('li p')?.textContent).toBe('Onder de boog')
+    const dialog = getDialog()
+    expect(dialog.querySelectorAll('ul > li')).toHaveLength(1)
+    expect(dialog.querySelector('li h3')?.textContent).toBe(backpack.hints[0].title)
+    expect(dialog.querySelector('li p')?.textContent).toBe(backpack.hints[0].hint)
+    expect(dialog.querySelector('li p')?.classList.contains(styles.hintText)).toBe(true)
+    expect(dialog.querySelector('li img, li b')).toBeNull()
   })
+
+  it('shows loading rather than an empty-state message while fetching', () => {
+    backpack.loading = true
+    renderBackpack()
+    click(getTrigger())
+    expect(getDialog().textContent).toContain('Hints laden…')
+    expect(getDialog().textContent).not.toContain('Er zijn nog geen hints verdiend.')
+    backpack = { hints: [textHint], loading: false, error: null }
+    renderBackpack()
+    expect(getDialog().textContent).not.toContain('Hints laden…')
+    expect(getDialog().querySelector('li h3')?.textContent).toBe(textHint.title)
+  })
+
+  it('offers a refresh retry after a fetch error and recovers without closing the modal', () => {
+    backpack.error = 'De hints konden niet worden geladen.'
+    renderBackpack()
+    click(getTrigger())
+    const dialog = getDialog()
+    expect(dialog.textContent).toContain(backpack.error)
+    const retry = Array.from(dialog.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Opnieuw proberen',
+    )!
+    expect(retry).toBeDefined()
+    const refreshes = vi.mocked(earnedHintsStore.refreshEarnedHints).mock.calls.length
+    click(retry)
+    expect(earnedHintsStore.refreshEarnedHints).toHaveBeenCalledTimes(refreshes + 1)
+    backpack = { hints: [textHint], loading: false, error: null }
+    renderBackpack()
+    expect(getDialog()).toBe(dialog)
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).not.toContain('Opnieuw proberen')
+    expect(dialog.querySelector('li h3')?.textContent).toBe(textHint.title)
+  })
+
   it('portals the styled trigger to the body with the configured image and alt text', () => {
     renderBackpack()
-
     const trigger = getTrigger()
     const img = trigger.querySelector('img')!
     expect(container.childElementCount).toBe(0)
@@ -280,13 +249,11 @@ describe('Backpack', () => {
     expect(showModal).not.toHaveBeenCalled()
   })
 
-  it('opens the labelled native dialog with an otherwise empty content area', () => {
+  it('opens the labelled native dialog with an explicit empty state', () => {
     renderBackpack()
     click(getTrigger())
-
     const dialog = getDialog()
     const title = dialog.querySelector('h2')!
-    const content = dialog.querySelector(`.${styles.content}`)!
     expect(showModal).toHaveBeenCalledOnce()
     expect(dialog.open).toBe(true)
     expect(dialog.parentElement).toBe(document.body)
@@ -294,7 +261,10 @@ describe('Backpack', () => {
     expect(getTrigger().getAttribute('aria-controls')).toBe(dialog.id)
     expect(title.textContent).toBe('De verdiende hints')
     expect(dialog.getAttribute('aria-labelledby')).toBe(title.id)
-    expect(content.innerHTML).toBe('')
+    expect(dialog.querySelector(`.${styles.content}`)?.textContent).toContain(
+      'Er zijn nog geen hints verdiend.',
+    )
+    expect(dialog.querySelector('ul')).toBeNull()
   })
 
   it('closes with the close button, restores overflow, and returns focus to the trigger', () => {
@@ -302,13 +272,11 @@ describe('Backpack', () => {
     renderBackpack()
     click(getTrigger())
     expect(document.body.style.overflow).toBe('hidden')
-
     const closeButton = getDialog().querySelector('button')!
     expect(closeButton.getAttribute('aria-label')).toBe('Sluit de verdiende hints')
     closeButton.focus()
     expect(document.activeElement).toBe(closeButton)
     click(closeButton)
-
     expect(close).toHaveBeenCalledOnce()
     expect(getDialog().open).toBe(false)
     expect(getTrigger().getAttribute('aria-expanded')).toBe('false')
@@ -319,7 +287,6 @@ describe('Backpack', () => {
   it('ignores clicks inside the panel but closes when the dialog itself is clicked', () => {
     renderBackpack()
     click(getTrigger())
-
     const dialog = getDialog()
     click(dialog.querySelector(`.${styles.panel}`)!)
     click(dialog.querySelector('h2')!)
@@ -327,7 +294,6 @@ describe('Backpack', () => {
     expect(dialog.open).toBe(true)
     expect(getTrigger().getAttribute('aria-expanded')).toBe('true')
     expect(document.body.style.overflow).toBe('hidden')
-
     click(dialog)
     expect(close).toHaveBeenCalledOnce()
     expect(dialog.open).toBe(false)
@@ -339,12 +305,10 @@ describe('Backpack', () => {
     renderBackpack()
     click(getTrigger())
     getDialog().querySelector('button')!.focus()
-
     act(() => {
       getDialog().removeAttribute('open')
       getDialog().dispatchEvent(new Event('close'))
     })
-
     expect(getTrigger().getAttribute('aria-expanded')).toBe('false')
     expect(document.body.style.overflow).toBe(previousOverflow)
     expect(document.activeElement).toBe(getTrigger())
@@ -355,10 +319,8 @@ describe('Backpack', () => {
     renderBackpack()
     click(getTrigger())
     expect(document.body.style.overflow).toBe('hidden')
-
     act(() => root!.unmount())
     root = undefined
-
     expect(document.body.style.overflow).toBe('auto')
     expect(document.body.querySelector('dialog')).toBeNull()
     expect(document.body.querySelector('button[aria-haspopup="dialog"]')).toBeNull()
@@ -371,7 +333,6 @@ describe('Backpack', () => {
     { name: 'an empty URL', media: { ...image, url: '' } },
   ])('renders nothing for $name', ({ media }) => {
     renderBackpack(media)
-
     expect(container.childElementCount).toBe(0)
     expect(document.body.querySelector('button[aria-haspopup="dialog"]')).toBeNull()
     expect(document.body.querySelector('dialog')).toBeNull()

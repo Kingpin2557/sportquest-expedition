@@ -1,8 +1,92 @@
 .map {
+  position: relative;
   width: 100%;
   height: 100%;
   min-height: 0;
   flex: 1 1 auto;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map :global(.maplibregl-ctrl-group):has(> :global(.maplibregl-ctrl-geolocate)) {
+  overflow: hidden;
+  border: 2px solid var(--success-color);
+  border-radius: 12px;
+  background: var(--background-color);
+  box-shadow: 0 2px 8px var(--marker-shadow);
+}
+
+.map :global(.maplibregl-ctrl-geolocate) {
+  width: 48px;
+  height: 48px;
+  color: var(--text-black-color);
+  background: var(--background-color);
+}
+
+.map :global(.maplibregl-ctrl-geolocate) :global(.maplibregl-ctrl-icon) {
+  background-image: none !important;
+  background-color: currentColor;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M12 2v3m0 14v3M2 12h3m14 0h3'/%3E%3C/svg%3E");
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: 24px 24px;
+}
+
+.map :global(.maplibregl-ctrl-geolocate):not(:disabled):hover {
+  background: var(--accent-color);
+}
+
+.map :global(.maplibregl-ctrl-geolocate)[aria-pressed='true']:not(:disabled) {
+  color: var(--background-color);
+  background: var(--success-color);
+}
+
+.map :global(.maplibregl-ctrl-group):has(> :global(.maplibregl-ctrl-geolocate):focus-visible) {
+  outline: 3px solid var(--text-black-color);
+  outline-offset: 3px;
+}
+
+.map :global(.maplibregl-ctrl-geolocate):disabled :global(.maplibregl-ctrl-icon) {
+  opacity: 0.55;
+}
+
+.locationStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.locationMarker {
+  z-index: 2;
+}
+
+.locationMarker .markerImage {
+  height: 38%;
+}
+
+.locationMarker[data-stale='true'] .markerArtwork {
+  opacity: 0.55;
+}
+
+.locationDot {
+  position: absolute;
+  top: 39%;
+  left: 50%;
+  width: 28%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 3px solid var(--background-color);
+  border-radius: 50%;
+  background: var(--primary-color);
 }
 
 .marker {
@@ -58,6 +142,38 @@
     var(--marker-face-mid) 58%,
     var(--marker-face-base) 100%
   );
+}
+
+.activeMarker {
+  z-index: 3;
+}
+
+.activeMarker .markerFrame {
+  background-color: var(--accent-color);
+  filter: drop-shadow(0 0 2px var(--marker-outline)) drop-shadow(0 4px 3px var(--marker-shadow));
+}
+
+.activeMarker .markerFace {
+  background: var(--background-color);
+  box-shadow: 0 0 0 3px var(--text-black-color);
+}
+
+.activeLabel {
+  position: absolute;
+  bottom: 126px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--text-black-color);
+  border-radius: 8px;
+  background: var(--accent-color);
+  color: var(--text-black-color);
+  box-shadow: 0 2px 6px var(--marker-shadow);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .markerImage {

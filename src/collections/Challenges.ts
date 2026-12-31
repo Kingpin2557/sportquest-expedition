@@ -1,14 +1,34 @@
 import type { CollectionConfig } from 'payload'
 import { relationship } from 'payload/shared'
 import { submitChallenge } from '../endpoints/submitChallenge'
+import { activeChallenge, readActiveFlag } from '../endpoints/activeChallenge'
+import { backpack } from '../endpoints/backpack'
+import { resetChallenges } from '../endpoints/resetChallenges'
+import { challengeCompletion, isChallengeAdmin } from './hooks/challengeCompletion'
 
 export const Challenges: CollectionConfig = {
   slug: 'challenges',
   admin: {
     useAsTitle: 'title',
-    defaultColumns: ['title', 'solved', 'solvedAt', 'updatedAt'],
+    defaultColumns: ['title', 'active', 'solved', 'solvedAt', 'updatedAt'],
   },
+  hooks: { beforeChange: [challengeCompletion] },
   endpoints: [
+    {
+      path: '/backpack',
+      method: 'get',
+      handler: backpack,
+    },
+    {
+      path: '/reset-progress',
+      method: 'post',
+      handler: resetChallenges,
+    },
+    {
+      path: '/active-route',
+      method: 'get',
+      handler: activeChallenge,
+    },
     {
       path: '/:id/submit',
       method: 'post',
@@ -17,25 +37,45 @@ export const Challenges: CollectionConfig = {
   ],
   fields: [
     {
+      name: 'active',
+      type: 'checkbox',
+      virtual: true,
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        disableListFilter: true,
+        description:
+          'The current shared route target: De volgorde → De Afstand → De bestemming. Updates automatically from solved status.',
+      },
+      access: { create: () => false, update: () => false },
+      hooks: { afterRead: [readActiveFlag] },
+    },
+    {
       name: 'solved',
       type: 'checkbox',
       defaultValue: false,
       admin: {
         position: 'sidebar',
-        readOnly: true,
         description: 'Solved at least once by any visitor. This status is global, not per visitor.',
       },
-      access: { create: () => false, update: () => false },
+      access: { create: isChallengeAdmin, update: isChallengeAdmin },
     },
     {
       name: 'solvedAt',
       type: 'date',
       admin: {
         position: 'sidebar',
-        readOnly: true,
         description: 'When a visitor last submitted a correct answer (global timestamp).',
       },
-      access: { create: () => false, update: () => false },
+      access: { create: isChallengeAdmin, update: isChallengeAdmin },
+    },
+    {
+      name: 'resetProgress',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: { Field: '/components/ResetChallenges/ResetChallenges' },
+      },
     },
     {
       type: 'tabs',

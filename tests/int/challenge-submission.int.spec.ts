@@ -74,14 +74,19 @@ describe('challenge submission admin configuration', () => {
     expect(hintImage).not.toHaveProperty('required', true)
   })
 
-  it('shows global solved status in the list and read-only sidebar fields', () => {
-    expect(Challenges.admin?.defaultColumns).toEqual(['title', 'solved', 'solvedAt', 'updatedAt'])
+  it('shows global solved status in the list and editable sidebar fields', () => {
+    expect(Challenges.admin?.defaultColumns).toEqual([
+      'title',
+      'active',
+      'solved',
+      'solvedAt',
+      'updatedAt',
+    ])
     expect(namedField(Challenges.fields, 'solved')).toMatchObject({
       type: 'checkbox',
       defaultValue: false,
       admin: {
         position: 'sidebar',
-        readOnly: true,
         description: 'Solved at least once by any visitor. This status is global, not per visitor.',
       },
     })
@@ -89,24 +94,32 @@ describe('challenge submission admin configuration', () => {
       type: 'date',
       admin: {
         position: 'sidebar',
-        readOnly: true,
         description: 'When a visitor last submitted a correct answer (global timestamp).',
       },
     })
+    expect(namedField(Challenges.fields, 'solved').admin).not.toHaveProperty('readOnly', true)
+    expect(namedField(Challenges.fields, 'solvedAt').admin).not.toHaveProperty('readOnly', true)
   })
 
-  it.each(['solved', 'solvedAt'])('denies API create and update access to %s', async (name) => {
-    const field = namedField(Challenges.fields, name)
-    if (field.type !== 'checkbox' && field.type !== 'date')
-      throw new Error('Unexpected status field')
-    expect(field.access?.create).toBeTypeOf('function')
-    expect(field.access?.update).toBeTypeOf('function')
-    for (const user of [null, { id: 1, collection: 'users' }]) {
-      const req = Object.assign(request(), { user })
-      expect(await field.access?.create?.({ req })).toBe(false)
-      expect(await field.access?.update?.({ req })).toBe(false)
-    }
-  })
+  it.each(['solved', 'solvedAt'])(
+    'limits API create and update access to admins for %s',
+    async (name) => {
+      const field = namedField(Challenges.fields, name)
+      if (field.type !== 'checkbox' && field.type !== 'date')
+        throw new Error('Unexpected status field')
+      expect(field.access?.create).toBeTypeOf('function')
+      expect(field.access?.update).toBeTypeOf('function')
+      for (const user of [
+        null,
+        { id: 1, collection: 'visitors' },
+        { id: 1, collection: 'users' },
+      ]) {
+        const req = Object.assign(request(), { user })
+        expect(await field.access?.create?.({ req })).toBe(user?.collection === 'users')
+        expect(await field.access?.update?.({ req })).toBe(user?.collection === 'users')
+      }
+    },
+  )
 })
 
 describe('additive challenge hint/status migration (mocked SQL, no database)', () => {
@@ -114,6 +127,7 @@ describe('additive challenge hint/status migration (mocked SQL, no database)', (
     expect(migrations.map((migration) => migration.name)).toEqual([
       '20261206_163815',
       '20261231_150000_challenge_hint_status',
+      '20261231_160000_map_live_location',
     ])
     expect(migrations[1]).toMatchObject({ up, down })
   })

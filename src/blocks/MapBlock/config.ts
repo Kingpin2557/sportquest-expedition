@@ -23,6 +23,17 @@ export const MapBlock: Block = {
       required: true,
     },
     {
+      label: 'Live Location Marker Image',
+      name: 'locationMarkerImage',
+      type: 'upload',
+      relationTo: 'media',
+      filterOptions: { mimeType: { contains: 'image/' } },
+      admin: {
+        description:
+          'Image inside the green marker showing this device’s live location. Visitors tap the location button and grant permission to start tracking. GPS can work without Wi-Fi; map tiles still require an internet connection unless cached.',
+      },
+    },
+    {
       label: 'Challenge Marker Image',
       name: 'challengeMarkerImage',
       type: 'upload',

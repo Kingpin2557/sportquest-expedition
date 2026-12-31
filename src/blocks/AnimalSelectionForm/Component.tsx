@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import type { Animal, AnimalSelectionFormBlock } from '@/payload-types'
-import { addEarnedHint } from '@/utilities/earnedHints'
+import { refreshEarnedHints } from '@/utilities/earnedHints'
 import { recordChallengeSolved } from '@/utilities/recordChallengeSolved'
 import styles from './AnimalSelectionForm.module.css'
 
@@ -23,6 +23,8 @@ export function AnimalSelectionForm({
   const [selected, setSelected] = useState<number[]>([])
   const [result, setResult] = useState<'success' | 'error' | null>(null)
   const [syncFailed, setSyncFailed] = useState(false)
+  const [isPending, setIsPending] = useState(false)
+  const submitting = useRef(false)
   const submissionVersion = useRef(0)
   const formId = useId()
   const headingId = `${formId}-heading`
@@ -69,26 +71,36 @@ export function AnimalSelectionForm({
     })
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canSubmit || !activeChallenge || !hint) return
+    if (submitting.current || !canSubmit || !activeChallenge || !hint) return
 
     const version = ++submissionVersion.current
     setSyncFailed(false)
-    const isCorrect = selected.every((id) => correctIds.has(id))
-    if (isCorrect) {
-      const image = typeof activeChallenge.hintImage === 'object' ? activeChallenge.hintImage : null
-      addEarnedHint({
-        challengeId: activeChallenge.id,
-        title: activeChallenge.title,
-        hint,
-        ...(image?.url ? { image: { url: image.url, alt: image.alt ?? '' } } : {}),
-      })
-      void recordChallengeSolved(activeChallenge.id, selected).then((recorded) => {
-        if (!recorded && submissionVersion.current === version) setSyncFailed(true)
-      })
+    if (!selected.every((id) => correctIds.has(id))) {
+      setResult('error')
+      return
     }
-    setResult(isCorrect ? 'success' : 'error')
+
+    submitting.current = true
+    setIsPending(true)
+    setResult(null)
+    try {
+      const recorded = await recordChallengeSolved(activeChallenge.id, selected)
+      if (!recorded) {
+        if (submissionVersion.current === version) setSyncFailed(true)
+        return
+      }
+
+      // A saved answer must refresh shared state even if the selection has since changed.
+      await refreshEarnedHints()
+      if (submissionVersion.current === version) setResult('success')
+    } catch {
+      if (submissionVersion.current === version) setSyncFailed(true)
+    } finally {
+      submitting.current = false
+      setIsPending(false)
+    }
   }
 
   return (
@@ -97,6 +109,7 @@ export function AnimalSelectionForm({
       data-result={result ?? undefined}
       className={`${styles.form} ${className ?? ''}`}
       aria-labelledby={headingId}
+      aria-busy={isPending}
       onSubmit={handleSubmit}
     >
       <header className={styles.header}>
@@ -118,8 +131,8 @@ export function AnimalSelectionForm({
       </header>
       {syncFailed && (
         <small className={styles.syncWarning} role="status">
-          Je hint staat in je rugzak. De voltooiing kon niet worden opgeslagen. Dien opnieuw in om
-          dit nog eens te proberen.
+          Je antwoord kon niet met je rugzak worden gesynchroniseerd. Dien opnieuw in om dit nog
+          eens te proberen.
         </small>
       )}
       <fieldset
@@ -171,7 +184,7 @@ export function AnimalSelectionForm({
       <button
         type="submit"
         className={styles.submit}
-        disabled={!canSubmit}
+        disabled={!canSubmit || isPending}
         aria-describedby={result || !isConfigured ? headingId : undefined}
       >
         {submitLabel}
